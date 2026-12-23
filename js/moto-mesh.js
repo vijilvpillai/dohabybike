@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PartKit, vec, tube, bentTube, ball, box, axleCylinder, hoop, loft, aimLimb, solveJoint } from './bike-parts.js';
 import { COLORS, wear, buildTorso, buildHead, buildLimbs, HIP_X, THIGH, SHIN, SHOULDER, UPPER_ARM, FOREARM } from './bike-mesh.js';
 import { addPrints, addHelmetPrint } from './outfits.js';
+import { addPlates } from './plates.js';
 
 export const MOTO_WHEELBASE = 1.3;
 const R = .3, REAR = vec(0, R, .65), FRONT = vec(0, R, -.65);
@@ -76,7 +77,7 @@ export function createMotoMesh(outfit) {
   f(bentTube([vec(.07, .5, -.3), vec(.1, .3, -.32), vec(.13, .24, -.1), vec(.14, .27, .2)], .02, 24), C.steel, 'gloss');
   f(tube(vec(.14, .27, .18), vec(.15, .4, .74), .036, .046, 14), C.steel, 'gloss');
   f(hoop(R + .035, .012, 5, 1.9, 24, 8).rotateX(-.35).translate(0, REAR.y, REAR.z), C.dark, 'gloss');
-  f(box(0, .5, .985, .17, .1, .012), '#f3f1ea');
+  f(box(0, .5, .985, .21, .14, .012), C.dark);
   f(tube(vec(0, .66, .72), vec(0, .5, .975), .012), C.dark);
   f(box(0, .655, .735, .13, .045, .02), '#ff2a1a', 'tailLight');
 
@@ -112,7 +113,7 @@ export function createMotoMesh(outfit) {
 
   const materials = vehicleMaterials(), { meshes, skeleton } = kit.build(object, materials), lamps = lampSwitch(materials);
   for (const m of [meshes.matte, meshes.gloss]) m.castShadow = m.receiveShadow = true;
-  const badge = addHelmetPrint(head, outfit, .152);
+  const badge = addHelmetPrint(head, outfit, .152), plates = addPlates(frame, 'moto', [[0, .5, .9925, 0, .2, .13]]);
   const print = cargo ? addPrints(frame, outfit, [[0, 1.07, .963, 0, .35], [.233, 1.07, .74, Math.PI / 2, .35], [-.233, 1.07, .74, -Math.PI / 2, .35]]) : null;
 
   const hip = vec(0, 0, 0), knee = vec(0, 0, 0), ankle = vec(0, 0, 0), pole = vec(0, 0, 0), ahead = vec(0, 0, 0), sh = vec(0, 0, 0), el = vec(0, 0, 0), wr = vec(0, 0, 0);
@@ -150,5 +151,5 @@ export function createMotoMesh(outfit) {
       ahead.set(0, .4, -1); aimLimb(l.upper, sh, el, ahead); aimLimb(l.fore, el, wr, ahead);
     }
   }
-  return { hide: [torso, pelvis, head, ...sides.map((l) => l.upper)], object, pose, setLights: lamps.set, dispose() { print?.(); badge?.(); for (const m of Object.values(meshes)) m.geometry.dispose(); for (const m of Object.values(materials)) m.dispose(); skeleton.dispose(); object.removeFromParent(); } };
+  return { hide: [torso, pelvis, head, ...sides.map((l) => l.upper)], object, pose, setLights(v) { lamps.set(v); plates.setNight(v); }, dispose() { print?.(); badge?.(); plates.dispose(); for (const m of Object.values(meshes)) m.geometry.dispose(); for (const m of Object.values(materials)) m.dispose(); skeleton.dispose(); object.removeFromParent(); } };
 }

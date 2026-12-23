@@ -8,6 +8,7 @@ import { buildLaneGraph } from './life-graph.js';
 import { createDrivers } from './life-drive.js';
 import { KINDS } from './life-kinds.js';
 import { BODY_OF, vehicleGeometries, vehicleMaterial } from './life-vehicles.js';
+import { trafficPlates } from './plates.js';
 import { commit, flatAt, instanced, softDisc } from './life-mesh.js';
 
 const PAINTS = { // hex and share; mostly the whites and silvers seen in Doha
@@ -34,8 +35,9 @@ export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heig
     const cap = max + parked.length;
     const near = instanced(shapes[k].near, material, Math.min(cap, 60), attrs, k), far = instanced(shapes[k].far, material, cap, attrs, k + '-far');
     near.castShadow = true; far.castShadow = high; near.receiveShadow = true;
-    sets[k] = { near, far, n: 0, f: 0, cap: Math.min(cap, 60) }; group.add(near, far);
+    sets[k] = { near, far, n: 0, f: 0, cap: Math.min(cap, 60), plates: shapes[k].plates }; group.add(near, far);
   }
+  const plates = trafficPlates(240, high); group.add(plates.mesh);
   // Soft contact shadow under every vehicle, and the pool its headlamps throw on the road at night.
   const disc = softDisc(1.1), flat = () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const underMat = new THREE.MeshBasicMaterial({ map: disc, color: 0x000000, transparent: true, opacity: 0.62, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
@@ -56,7 +58,7 @@ export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heig
   for (const p of parked) { paintFor(KINDS[p.kind].name, p.paint, color); p.r = color.r; p.g = color.g; p.b = color.b; p.y = heightAt ? heightAt(p.cx, p.cz) : 0; }
   for (const c of drivers.cars) { c.r = c.g = c.b = 1; c.painted = -1; }
 
-  let nu = 0, nb = 0, night = 0;
+  let nu = 0, nb = 0, np = 0, night = 0;
   function write(c, moving, camX, camZ) {
     const dx = c.x - camX, dz = c.z - camZ, d2 = dx * dx + dz * dz; if (d2 > SHOW * SHOW) return;
     if (dx * vx + dz * vz < 0.3 * Math.sqrt(d2) - 13 && look) return; // well outside the view (vx = vz = 0 when the view is unknown)
@@ -75,6 +77,7 @@ export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heig
     s[q] = moving ? (c.travel / K.wheel) % 6.2831853 : 0; s[q + 1] = moving ? -c.steer : c.steer; s[q + 2] = moving ? c.brake : 0; s[q + 3] = moving ? c.pitch : 0;
     mesh.data.iTaxi.array[i] = K.name === 'taxi' ? 1 : 0;
     if (moving && c.fade < 0.5) return;
+    if (c.near) for (const at of set.plates) if (np < 240) plates.put(np++, m, o, at, s[q + 3], plates.cellFor(K.name, moving ? c.seed : c.paint));
     const ahead = K.front - K.len / 2;
     flatAt(under, nu++, c.x + fx * ahead, (c.y || 0) + 0.012, c.z + fz * ahead, fx, fz, K.wid * 1.42, K.len * 1.17);
     if (moving && night > 0.02) {
@@ -93,7 +96,7 @@ export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heig
     vx = player && camPos ? player.x - e.x : 0; vz = player && camPos ? player.z - e.z : 0; const vl = Math.hypot(vx, vz); look = player && vl < 60 ? 1 : 0;
     if (!look) vx = vz = 0; else if (vl > 1.2) { vx /= vl; vz /= vl; } else { vx = Math.sin(player.heading || 0); vz = -Math.cos(player.heading || 0); } // close up it is the rider's own view
     for (const k in sets) sets[k].n = sets[k].f = 0;
-    nu = nb = ng = 0;
+    nu = nb = ng = np = 0;
     for (const c of drivers.cars) {
       if (!c.on) { c.near = false; continue; }
       if (c.painted !== c.seed) { paintFor(KINDS[c.kind].name, c.seed, color); c.r = color.r; c.g = color.g; c.b = color.b; c.painted = c.seed; }
@@ -104,7 +107,7 @@ export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heig
     }
     for (const p of parked) write(p, false, e.x, e.z);
     for (const k in sets) { commit(sets[k].near, sets[k].n); commit(sets[k].far, sets[k].f); }
-    commit(under, nu); commit(beam, nb);
+    commit(under, nu); commit(beam, nb); commit(plates.mesh, np);
     glowGeo.setDrawRange(0, ng); glow.visible = ng > 0; if (ng) { gpa.clearUpdateRanges(); gpa.addUpdateRange(0, ng * 3); gpa.needsUpdate = true; gca.clearUpdateRanges(); gca.addUpdateRange(0, ng * 3); gca.needsUpdate = true; }
   }
 
@@ -133,13 +136,13 @@ export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heig
 
   function setTime(t01) {
     const t = Math.min(1, Math.max(0, Number(t01) || 0)); night = THREE.MathUtils.smoothstep(t, 0.2, 0.7);
-    uniforms.uLights.value = night; beamMat.opacity = 0.3 * night; underMat.opacity = 0.62 - 0.12 * night;
+    uniforms.uLights.value = night; plates.setNight(night); beamMat.opacity = 0.3 * night; underMat.opacity = 0.62 - 0.12 * night;
     uniforms.uSkyHi.value.setHex(0x7fa6cc).lerp(color.setHex(0x0a1024), t); uniforms.uSkyLo.value.setHex(0xf0cfa4).lerp(color.setHex(0x3a2f42), t);
   }
   function dispose() {
     for (const k in sets) { for (const m of [sets[k].near, sets[k].far]) { m.geometry.dispose(); m.dispose(); } }
     for (const m of [under, beam]) { m.geometry.dispose(); m.dispose(); }
-    material.dispose(); underMat.dispose(); beamMat.dispose(); glowGeo.dispose(); glowMat.dispose(); disc.dispose(); group.removeFromParent(); group.clear();
+    plates.dispose(); material.dispose(); underMat.dispose(); beamMat.dispose(); glowGeo.dispose(); glowMat.dispose(); disc.dispose(); group.removeFromParent(); group.clear();
   }
   setTime(0);
   return { group, update, resolve: hitVehicles, setTime, dispose, cars: drivers.cars, parked, stats: { vehicles: max, parked: parked.length, triangles: Object.fromEntries(Object.entries(shapes).map(([k, v]) => [k, v.triangles])) } };

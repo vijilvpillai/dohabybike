@@ -99,7 +99,7 @@ function wheels(s, K, look, low) {
   s.part = [0, 0, 0, 0];
 }
 
-const shell = (low) => { const s = new Shape(); if (low) s.decal = 5; return s; };
+const shell = (low) => { const s = new Shape(); s.plates = []; if (low) s.decal = 5; return s; };
 const rect = (u0, v0, u1, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
 const both = (s, axis, side, q, ...r) => { s.drape(axis, side, q, ...r); s.drape(axis, side, mirror(q), ...r); };
 const sides = (s, q, ...r) => { s.drape(0, 1, q, ...r); s.drape(0, -1, q, ...r); };
@@ -112,11 +112,13 @@ function line(s, pts, w, color = BLACK, fin = TRIM, lift = 0.003) { // panel gap
 function plate(s, side, y, low) {
   const h = s.hit(2, side, 0, y); if (!h) return;
   const was = s.part; s.part = [0, 0, 0, low ? 6 : 3.6];
-  s.geo(box(0, y, h.d + side * 0.012, 0.52, 0.12, 0.016), '#f4f3ee', [0, 0.5, 0, 0]);
-  if (low) { s.part = was; return; }
-  const z = h.d + side * 0.0215;
-  s.geo(box(side * 0.2, y, z, 0.07, 0.1, 0.003), '#7b1f35', TRIM);
-  for (let i = 0; i < 6; i++) s.geo(box(-side * (0.115 - 0.05 * i) * -1 - side * 0.02, y, z, 0.026, 0.066, 0.003), '#17181a', TRIM);
+  if (low) { // far away: white, with the maroon of the flag
+    s.geo(box(0, y, h.d + side * 0.012, 0.52, 0.11, 0.016), '#f4f3ee', [0, 0.5, 0, 0]);
+    s.geo(box(side * -0.225, y, h.d + side * 0.021, 0.07, 0.1, 0.003), '#8a1538', TRIM);
+  } else { // close up: a black holder; plates.js draws the plate itself on it
+    s.geo(box(0, y, h.d + side * 0.012, 0.545, 0.132, 0.016), '#17181a', TRIM);
+    s.plates.push([side, y, h.d + side * 0.0215]);
+  }
   s.part = was;
 }
 function mirrors(s, x, y, z, low) {
@@ -219,7 +221,7 @@ function pickup(low) {
   s.geo(box(0, 1.19, (0.98 + rear - 0.06) / 2, W * 2 - 0.26, 0.018, rear - 1.04), BLACK, [0, 0.8, 0, 0]);
   F(rect(-0.46, 0.7, 0.46, 0.92), m, low ? 1 : 3, BLACK, TRIM); F(rect(-0.8, 0.49, 0.8, 0.62), m, 1, DARK, TRIM);
   both(s, 2, -1, [[0.5, 0.78], [0.89, 0.81], [0.89, 0.93], [0.5, 0.92]], low ? 2 : 7, low ? 1 : 3, low ? '#e8edf0' : '#22262a', low ? HEAD : GLASS);
-  both(s, 2, 1, rect(0.76, 0.78, 0.92, 1.1), low ? 1 : 3, low ? 1 : 4, '#6d0d10', TAIL); plate(s, 1, 0.6, low);
+  both(s, 2, 1, rect(0.76, 0.78, 0.92, 1.1), low ? 1 : 3, low ? 1 : 4, '#6d0d10', TAIL); if (low) plate(s, 1, 0.8, low);
   if (low) { wheels(s, K, {}, true); return s; }
   for (const y of [0.74, 0.79, 0.84, 0.89]) F(rect(-0.445, y - 0.008, 0.445, y + 0.006), 8, 1, DARK, SATIN, 0.016);
   F(rect(-0.48, 0.915, 0.48, 0.94), 8, 1, STEEL, CHROME, 0.018);
@@ -278,7 +280,7 @@ function moto(low) {
   s.geo(loft([{ y: 0.6, rx: 0.05, rz: 0.22, z: 0.42, sq: 3 }, { y: 0.76, rx: 0.09, rz: 0.34, z: 0.42, sq: 3 }], low ? 8 : 14), WHITE, PAINT);
   s.geo(loft([{ y: 0.6, rx: 0.05, rz: 0.2, z: f }, { y: 0.63, rx: 0.06, rz: 0.24, z: f }, { y: 0.65, rx: 0.03, rz: 0.2, z: f }], 10), WHITE, PAINT);
   s.geo(ball(0, 0.92, f + 0.12, 0.1, 0.11, 0.09, low ? 6 : 12), WHITE, PAINT); s.geo(new THREE.CircleGeometry(0.078, 14).rotateY(Math.PI).translate(0, 0.92, f + 0.026), '#eef2f5', HEAD);
-  s.geo(box(0, 0.74, 0.86, 0.14, 0.06, 0.05), '#8a1012', TAIL); s.geo(box(0, 0.6, 0.9, 0.2, 0.13, 0.012), '#f4f3ee', TRIM);
+  s.geo(box(0, 0.74, 0.86, 0.14, 0.06, 0.05), '#8a1012', TAIL); s.geo(box(0, 0.6, 0.9, 0.2, 0.13, 0.012), '#f4f3ee', TRIM); s.plates = [[1, 0.6, 0.9075, true]];
   s.geo(loft([{ y: 0.86, rx: 0.235, rz: 0.225, z: 0.66, sq: 9 }, { y: 0.88, rx: 0.245, rz: 0.235, z: 0.66, sq: 9 }, { y: 1.26, rx: 0.245, rz: 0.235, z: 0.66, sq: 9 }, { y: 1.3, rx: 0.235, rz: 0.225, z: 0.66, sq: 9 }], low ? 8 : 20), WHITE, [1, 0.6, 0, 0]);
   if (!low) s.geo(box(0, 1.2, 0.66, 0.498, 0.012, 0.478), '#2a2c2f', TRIM);
   // Rider
@@ -297,7 +299,7 @@ const MAKERS = { suv, saloon, pickup, bus, moto };
 export const BODY_OF = KINDS.map((k) => (k.name === 'taxi' ? 'saloon' : k.name));
 export function vehicleGeometries() {
   const out = {};
-  for (const k in MAKERS) { const near = MAKERS[k](false), far = MAKERS[k](true); out[k] = { near: near.build(), far: far.build(), triangles: [near.triangles, far.triangles] }; }
+  for (const k in MAKERS) { const near = MAKERS[k](false), far = MAKERS[k](true); out[k] = { near: near.build(), far: far.build(), plates: near.plates, triangles: [near.triangles, far.triangles] }; }
   return out;
 }
 
