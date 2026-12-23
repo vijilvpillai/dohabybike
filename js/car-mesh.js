@@ -71,5 +71,5 @@ export function createCarMesh(outfit) {
     }
   }
   const clamp01 = t => Math.min(1, Math.max(0, t));
-  return { object, pose, setLights: lamps.set, dispose() { print?.(); for (const m of Object.values(meshes)) m.geometry.dispose(); for (const m of Object.values(materials)) m.dispose(); skeleton.dispose(); object.removeFromParent(); } };
+  return { object, pose, setLights: lamps.set, ownView: lamps.seat, dispose() { print?.(); for (const m of Object.values(meshes)) m.geometry.dispose(); for (const m of Object.values(materials)) m.dispose(); skeleton.dispose(); object.removeFromParent(); } };
 }

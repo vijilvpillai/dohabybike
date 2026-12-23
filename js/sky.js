@@ -19,7 +19,9 @@ export function createSky(scene, renderer, { high }) {
   const sky = new Sky(); sky.scale.setScalar(3200); sky.renderOrder = -100; sky.frustumCulled = false; sky.material.fog = false;
   // three's cloud maths can yield NaN on odd pixels, which bloom would spread into a black frame: keep only sane values.
   sky.material.fragmentShader = sky.material.fragmentShader.replace('texColor = mix( texColor, cloudAerial, alpha );',
-    'vec3 cl = mix( texColor, cloudAerial, alpha ); if ( cl.r >= 0.0 && cl.r < 1e4 ) texColor = cl;');
+    'vec3 cl = mix( texColor, cloudAerial, alpha ); if ( cl.r >= 0.0 && cl.r < 1e4 ) texColor = cl;')
+    // three's sun disc is up to 60 000 bright, near the limit of the picture format; its edge flickers. Keep its colour, at a sane level.
+    .replace('( 760.0 * sundisc ) * min( vSunE * Fex, 80.0 )', '( 40.0 * sundisc ) * Fex / max( max( Fex.r, Fex.g ), max( Fex.b, 1e-6 ) )');
   const u = sky.material.uniforms;
   u.turbidity.value = 5.2; u.rayleigh.value = 1.25; u.mieCoefficient.value = .0042; u.mieDirectionalG.value = .8;
   u.cloudCoverage.value = .36; u.cloudDensity.value = .3; u.cloudElevation.value = .45;
@@ -84,10 +86,14 @@ export function createSky(scene, renderer, { high }) {
     renderer.toneMappingExposure = mix(mix(.5, .34, dusk), .95, dark);
     bake(t);
   }
-  /** Keep shadows sharp round the rider; whole steps stop the edges crawling. */
+  const right = new THREE.Vector3(), up = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  /** Keep shadows sharp round the rider. Moving by whole shadow-map pixels, as the sun sees them, stops the edges crawling. */
   function follow(cam, x, z, dt) {
-    const k = 4; x = Math.round(x / k) * k; z = Math.round(z / k) * k;
-    sun.target.position.set(x, 0, z); sun.position.copy(sun.target.position).addScaledVector(dir, 420);
+    const k = 4, px = 2 * S / sun.shadow.mapSize.x, at = sun.target.position.set(Math.round(x / k) * k, 0, Math.round(z / k) * k);
+    right.crossVectors(Y, dir).normalize(); up.crossVectors(dir, right);
+    const a = at.dot(right), b = at.dot(up);
+    at.addScaledVector(right, Math.round(a / px) * px - a).addScaledVector(up, Math.round(b / px) * px - b);
+    sun.position.copy(sun.target.position).addScaledVector(dir, 420);
     sky.position.copy(cam); night.position.copy(cam); u.time.value += dt;
   }
   return { sun, setTime, follow };

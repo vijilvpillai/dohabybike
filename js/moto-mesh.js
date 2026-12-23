@@ -20,10 +20,10 @@ export function vehicleMaterials() {
   };
 }
 export function lampSwitch(materials) {
-  let on = 0, brake = 0;
-  const apply = () => { materials.headLight.color.setScalar(.75 + on * 1.85); materials.tailLight.color.setScalar(.45 + on * 1.05 + brake * 1.2); };
+  let on = 0, brake = 0, seat = false;   // seat: seen from the driver's seat, where only a sliver of the headlamps shows and its glare would flicker
+  const apply = () => { materials.headLight.color.setScalar(seat ? .5 : .75 + on * 1.85); materials.tailLight.color.setScalar(.45 + on * 1.05 + brake * 1.2); };
   apply();
-  return { set(v) { on = v; apply(); }, brake(v) { if (Math.abs(v - brake) > .02) { brake = v; apply(); } } };
+  return { set(v) { on = v; apply(); }, seat(v) { seat = v; apply(); }, brake(v) { if (Math.abs(v - brake) > .02) { brake = v; apply(); } } };
 }
 
 function wheel(kit, bone, rear) {

@@ -305,6 +305,12 @@ function facadeMaterial(uniforms) {
           float v = smoothstep(a - e, a + e, f) * (1.0 - smoothstep(b - e, b + e, f));
           return mix(v, b - a, smoothstep(0.35, 0.9, w));
         }
+        // Is this room lit, how brightly, and in what colour?
+        vec4 roomLamp(vec2 room, float share, float cool) {
+          float r = hash2(room + 57.0), r3 = hash2(room + 131.0);
+          vec3 tone = mix(mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.72, 0.42), r3), vec3(0.6, 0.8, 1.0), step(cool, r3));
+          return vec4(tone, 1.0) * step(hash2(room), share) * (0.12 + 0.9 * r * r);
+        }
         // What you see through a window: a box room, traced from the eye through the pane.
         // Returns colour, and in w how much of the ceiling light reaches this point.
         vec4 roomView(vec2 f, vec3 V, vec3 N, vec2 id) {
@@ -388,7 +394,7 @@ function facadeMaterial(uniforms) {
           }
           // Rooms: switched on one by one as night falls.
           float share = uNight * (style < 1.5 ? 0.36 : 0.32);
-          float r3 = hash2(room + 131.0);
+          float cool = style < 1.5 ? 0.78 : 0.93;
           // Street level: glazed lobbies and shopfronts between columns, under a fascia.
           float lobby = step(vBay.y, 1.0) * step(1.5, vFacade.z) * step(0.0, vBay.y);
           if (lobby > 0.5) {
@@ -399,7 +405,7 @@ function facadeMaterial(uniforms) {
             pane = vec3(0.07, 0.08, 0.085);
           }
           // Look into the rooms when close enough for it to read.
-          float near_ = (1.0 - far) * (1.0 - smoothstep(70.0, 130.0, distance(vPosW, cameraPosition)));
+          float near_ = (1.0 - smoothstep(0.03, 0.1, max(w.x, w.y))) * (1.0 - smoothstep(70.0, 130.0, distance(vPosW, cameraPosition)));   // and only while a room is many pixels wide, or its details shimmer
           vec4 inside_ = vec4(0.5, 0.5, 0.5, 0.7);
           if (near_ > 0.01 && glass > 0.01) {
             vec2 id = lobby > 0.5 ? vec2(floor(vBay.x / 4.0) + floor(seed * 911.0), 0.0) : room;
@@ -407,17 +413,24 @@ function facadeMaterial(uniforms) {
             inside_ = roomView(q, normalize(vPosW - cameraPosition), normalize(vNorW), id);
             float blind = 1.0 - 0.75 * hash2(room + 41.0) * step(0.45, hash2(room + 43.0));        // blinds at all heights
             float drawn = step(blind, f.y) * (1.0 - lobby);
-            vec3 slats = vec3(0.5, 0.48, 0.44) * (0.8 + 0.2 * step(0.5, fract(f.y * 26.0)));
+            vec3 slats = vec3(0.5, 0.48, 0.44) * (0.8 + 0.2 * band(fract(f.y * 26.0), 0.5, 1.0, w.y * 26.0));
             vec3 seen = mix(inside_.rgb * (0.1 + 0.16 * lobby), slats * 0.4, drawn);
             pane = mix(pane, style < 1.5 && lobby < 0.5 ? seen * (0.35 + wall * 1.4) : seen, near_ * 0.85);
             inside_.a *= 1.0 - 0.45 * drawn;
           }
-          vec3 tone = mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.72, 0.42), r3);
-          tone = mix(tone, vec3(0.6, 0.8, 1.0), step(style < 1.5 ? 0.78 : 0.93, r3));
-          float on = mix(step(r1, share) * (0.12 + 0.9 * r2 * r2), share * 0.42, far);
-          on = mix(on, 0.1 + 0.75 * uNight, lobby);
-          tone = mix(tone, vec3(1.0, 0.72, 0.45), lobby);
-          roomLight = tone * on * glass * mix(vec3(0.7 + 0.5 * f.y), inside_.rgb * inside_.a * 2.1, near_);
+          vec3 lit = vec3(0.0);
+          if (lobby > 0.5) lit = vec3(1.0, 0.72, 0.45) * (0.1 + 0.75 * uNight);
+          else if (share > 0.0) {
+            // A pixel on the line between rooms takes light from both, in proportion; otherwise
+            // small windows flash on and off as the view moves. Far away it is the average of all rooms.
+            vec2 beside = sign(f - 0.5), share2 = clamp((abs(f - 0.5) + w * 0.5 - 0.5) / max(w, vec2(1e-4)), 0.0, 0.5);
+            if (far < 1.0) lit = mix(
+              mix(roomLamp(room, share, cool).rgb, roomLamp(room + vec2(beside.x, 0.0), share, cool).rgb, share2.x),
+              mix(roomLamp(room + vec2(0.0, beside.y), share, cool).rgb, roomLamp(room + beside, share, cool).rgb, share2.x), share2.y);
+            float farAway = smoothstep(0.25, 0.7, max(w.x, w.y));
+            lit = mix(lit, mix(vec3(1.0, 0.61, 0.3), vec3(0.6, 0.8, 1.0), 1.0 - cool) * share * 0.42, farAway);
+          }
+          roomLight = lit * glass * mix(vec3(0.7 + 0.5 * f.y), inside_.rgb * inside_.a * 2.1, near_);
           // A few towers wear a coloured crown.
           if (style < 1.5 && vFacade.z > 14.0 && fract(seed * 31.0) > 0.45) {
             float crown = step(vFacade.z - 1.6, vBay.y);
@@ -453,7 +466,7 @@ function facadeMaterial(uniforms) {
           float az = atan(R.z, R.x) * 7.0 + dot(floor(vPosW.xz / 60.0), vec2(0.7, 1.3));
           float skyline = 0.05 + 0.34 * hash2(vec2(floor(az), 5.0)) * hash2(vec2(floor(az * 2.3), 9.0));
           float block = 1.0 - smoothstep(skyline - 0.012, skyline + 0.012, R.y);
-          vec3 other = mix(vec3(0.34, 0.29, 0.22), vec3(0.16, 0.21, 0.26), hash2(vec2(floor(az), 2.0))) * (0.75 + 0.25 * step(0.5, fract(R.y * 60.0)));
+          vec3 other = mix(vec3(0.34, 0.29, 0.22), vec3(0.16, 0.21, 0.26), hash2(vec2(floor(az), 2.0))) * (0.75 + 0.25 * band(fract(R.y * 60.0), 0.5, 1.0, fwidth(R.y) * 60.0));
           sky = mix(sky, mix(other * (1.0 - 0.93 * uNight), sky, 0.25), block);
           sky = mix(sky, uSkyLow * 1.15, (1.0 - block) * 0.4 * smoothstep(0.45, 0.7, texture2D(uNoise, R.xz / max(R.y + 0.25, 0.1) * 0.12).r));
           sky *= mix(0.4, 1.0, smoothstep(-0.12, 0.06, R.y));

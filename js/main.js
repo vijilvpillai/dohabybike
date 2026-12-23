@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { createSky } from './sky.js';
 import { parseCity, DISTRICTS, overpassQuery, fetchOverpass } from './geo.js';
@@ -12,6 +13,7 @@ import { createVehicle, VEHICLES } from './bike.js';
 import { OUTFITS } from './outfits.js';
 import * as jobs from './jobs.js';
 import { listStreets, createPicker } from './streets.js';
+import { createSfx } from './sfx.js';
 
 const $ = s => document.querySelector(s);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
@@ -46,12 +48,16 @@ if (!touch) {
         c += (fract(sin(dot(v + fract(time), vec2(12.9898, 78.233))) * 43758.5453) - .5) * .022;
         gl_FragColor = vec4(c, 1.);
       }` });
-  // One bad pixel (NaN or infinite) would be smeared over the screen by the glow, so clean the picture first.
-  const clean = new ShaderPass({ uniforms: { tDiffuse: { value: null } },
+  // One bad pixel (NaN) would be smeared over the screen by the glow, so clean the picture first.
+  // Very bright pixels (the sun, its glint on chrome) are real: cap them, never blacken them, or they flicker.
+  // The cap falls towards the rim, so that the glow of a street lamp fades as it leaves the picture instead of going out at once.
+  const clean = new ShaderPass({ uniforms: { tDiffuse: { value: null }, rim: { value: 8 } },
     vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 v; void main(){ vec3 c = texture2D(tDiffuse, v).rgb; if (!(c.r >= 0. && c.g >= 0. && c.b >= 0. && c.r < 1e4 && c.g < 1e4 && c.b < 1e4)) c = vec3(.02); gl_FragColor = vec4(min(c, vec3(80.)), 1.); }' });
-  composer.addPass(new RenderPass(scene, camera)); composer.addPass(clean); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(grade);
-  film = { composer, bloom, grade, on: true };
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform float rim; varying vec2 v; void main(){ vec3 c = texture2D(tDiffuse, v).rgb; if (!(c.r >= 0. && c.g >= 0. && c.b >= 0.)) c = vec3(.02); vec2 e = min(v, 1. - v); float cap = mix(rim, 40., smoothstep(0., .14, min(e.x, e.y))); gl_FragColor = vec4(c * min(1., cap / max(max(c.r, c.g), max(c.b, 1e-4))), 1.); }' });
+  composer.addPass(new RenderPass(scene, camera)); composer.addPass(clean); composer.addPass(bloom); composer.addPass(new OutputPass());
+  composer.addPass(new FXAAPass());   // smooths bright-on-dark edges (leaves, lit windows), which multisampling misses because it runs before the brightness is compressed
+  composer.addPass(grade);
+  film = { composer, bloom, clean, grade, on: true };
 }
 function draw() {
   if (film?.on) { film.grade.uniforms.time.value = (film.grade.uniforms.time.value + .017) % 10; film.composer.render(); } else renderer.render(scene, camera);
@@ -60,7 +66,7 @@ function draw() {
 let night = 0, nightGoal = 0;
 function applyTime(t) {
   light.setTime(t); lamp.intensity = t * 120;
-  if (film) { const d = clamp((t - .5) * 2, 0, 1); film.bloom.strength = .035 + d * .22; film.bloom.threshold = 8 - 7 * d; }
+  if (film) { const d = clamp((t - .5) * 2, 0, 1); film.bloom.strength = .035 + d * .22; film.bloom.threshold = film.clean.uniforms.rim.value = 8 - 7 * d; }
   world?.setTime(t); traffic?.setTime(t); people?.setTime(t); bike?.setLights(t);
 }
 
@@ -115,7 +121,7 @@ function choose(nextKind, nextOutfit) {
   kind = VEHICLES[nextKind] ? nextKind : 'bicycle'; outfit = OUTFITS[nextOutfit] ? nextOutfit : 'casual';
   bike = createVehicle(kind, OUTFITS[outfit]); scene.add(bike.object); bike.setLights(night);
   const hit = built.resolve(at.x, at.z, bike.spec.radius); if (hit) { at.x = hit.x; at.z = hit.z; }
-  bike.reset(at.x, at.z, at.heading); bike.state.distance = ridden; hits = knocks = 0;
+  bike.reset(at.x, at.z, at.heading); bike.state.distance = ridden; hits = knocks = 0; sfx('swap');
   document.body.classList.toggle('engine', !!bike.spec.engine);
   for (const b of document.querySelectorAll('#shed [data-k]')) b.ariaPressed = b.dataset.k === kind;
   for (const b of document.querySelectorAll('#shed [data-o]')) b.ariaPressed = b.dataset.o === outfit;
@@ -174,6 +180,7 @@ function work(on) {
   working = on; order = null; orderGap = 0;
   $('#work').ariaPressed = on; $('#work').textContent = on ? 'End shift' : 'Deliver';
   $('#shift').hidden = !on; $('#goal small').textContent = ''; $('#goal').classList.remove('late'); $('#hud').classList.toggle('free', !on);
+  sfx(on ? 'start' : 'stop');
   if (!on) { nextGoal(); return; }
   if (!OUTFITS[outfit].colors?.uniform) choose(kind, 'vj');
   showShift(); takeOrder();
@@ -185,15 +192,20 @@ function runJob(dt) {
   const s = bike.state;
   if (s.hits !== knocks) { if (s.hits > knocks) jobs.knock(order, s.impact); knocks = s.hits; }
   const what = jobs.tick(order, dt, s, s.speed);
-  if (what === 'collected') { chime(); toast(`Collected. Take it to ${order.to.name}.`); $('#goal small').textContent = `Deliver: ${order.food}`; setGoal(order.to); }
+  if (what === 'collected') { sfx('collect'); lastTick = 11; toast(`Collected. Take it to ${order.to.name}.`); $('#goal small').textContent = `Deliver: ${order.food}`; setGoal(order.to); }
+  if (!what && order.stage === 'drop') { // the last ten seconds tick, then a buzzer
+    const n = Math.ceil(order.left);
+    if (n <= 10 && n < lastTick) { if (n > 0) sfx('tick'); else if (lastTick > 0) sfx('late'); lastTick = n; }
+  }
   if (what === 'delivered') {
     const r = jobs.settle(order);
     shift.money += r.total; shift.count++; shift.stars += r.stars;
     try { localStorage.setItem('doha-shift', JSON.stringify(shift)); } catch { /* kept for this visit only */ }
-    chime(); showShift();
+    sfx('deliver', r.stars); showShift();
     const why = order.left < 0 ? ' Late.' : ''; const shaken = order.condition < .8 ? ' The food was shaken.' : '';
     toast(`Delivered: ${r.stars} ★, QR ${r.pay}${r.tip ? ` + ${r.tip} tip` : ''}.${why}${shaken}`, 4000);
   }
+  if (what === 'cancelled') sfx('cancel');
   if (what === 'cancelled') toast('Too late: the customer cancelled.', 3500);
   if (what === 'delivered' || what === 'cancelled') { order.done = true; orderGap = 3; setGoal(null); $('#goal').classList.remove('late'); }
 }
@@ -209,7 +221,7 @@ function nextGoal() {
 const picker = createPicker({
   map: () => ({ image: base, scale: mapScale, x: city.bounds.minX - 60, z: city.bounds.minZ - 60 }),
   me: () => bike.state,
-  go(s) { respawn(s.start); jumped(); $('#view').focus(); },
+  go(s) { respawn(s.start); sfx('travel'); streak = 0; jumped(); $('#view').focus(); },
 });
 const makeStreets = () => picker.fill(listStreets(city, arabic, (x, z) => !built.resolve(x, z, 1)));
 function openStreets() { release(); picker.open(surf?.road); }
@@ -224,11 +236,12 @@ addEventListener('keydown', e => {
   if ($('#sheet').open || $('#shed').open || $('#streets').open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (RIDE.has(e.code)) { if (e.code === 'Space' && e.target.closest?.('button')) e.target.blur(); e.preventDefault(); keys.add(e.code); }
   if (e.repeat) return;
-  if (e.code === 'KeyE') hop = true;
+  if (e.code === 'KeyE') { hop = true; if (kind === 'bicycle') sfx('hop'); }
+  if (e.code === 'KeyX') setSound(!wantSound);
   if (e.code === 'KeyC') nextCamera();
   if (e.code === 'KeyT') toggleTime();
   if (e.code === 'KeyR') respawn(lastDry);
-  if (e.code === 'KeyN') nextGoal();
+  if (e.code === 'KeyN') { sfx('tap'); nextGoal(); }
   if (e.code === 'KeyB') bell();
   if (/^Digit[1-9]$/.test(e.code) && SHOWN[e.code[5] - 1]) choose(SHOWN[e.code[5] - 1][0], outfit);
   if (e.code === 'KeyO') { const all = Object.keys(OUTFITS); choose(kind, all[(all.indexOf(outfit) + 1) % all.length]); }
@@ -362,19 +375,21 @@ function hud() {
     }
     put($('#goal span span'), line);
     $('#goal svg').style.transform = `rotate(${wrap(Math.atan2(dx, -dz) - camYaw)}rad)`;
-    if (!working && d < 9) { toast(`You reached ${goal.name}`); chime(); nextGoal(); }
+    if (!working && d < 9) { toast(`You reached ${goal.name}`); sfx('arrive', streak++); nextGoal(); }
   }
 }
 
-// ---------- sound (off until asked for) ----------
-let audio = null, soundOn = false, clickPhase = 0, hits = 0;
+// ---------- sound: on from the first tap or key (browsers allow it no sooner), unless switched off before ----------
+let audio = null, soundOn = false, clickPhase = 0, hits = 0, streak = 0, lastTick = 0;
+let wantSound = true;
+try { wantSound = localStorage.getItem('doha-sound') !== 'off'; } catch { /* use the default */ }
 function startAudio() {
   if (audio) return;
-  const ctx = new AudioContext(), out = ctx.createGain(); out.connect(ctx.destination);
+  const ctx = new AudioContext(), out = ctx.createDynamicsCompressor(); out.connect(ctx.destination);   // keeps overlapping sounds from crackling
   const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const loop = (type, f) => { const n = ctx.createBufferSource(), q = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = buf; n.loop = true; q.type = type; q.frequency.value = f; g.gain.value = 0; n.connect(q).connect(g).connect(out); n.start(); return { q, g }; };
-  audio = { ctx, out, wind: loop('bandpass', 500), tyre: loop('lowpass', 220), motor: motor(ctx, out), skid: loop('bandpass', 1500) };
+  audio = { ctx, out, noise: buf, wind: loop('bandpass', 500), tyre: loop('lowpass', 220), motor: motor(ctx, out), skid: loop('bandpass', 1500) };
 }
 // Engine: two detuned saws through a low-pass, pitched by speed within each gear.
 function motor(ctx, out) {
@@ -382,13 +397,8 @@ function motor(ctx, out) {
   const saws = [1, .503].map(k => { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.connect(q); o.start(); return { o, k }; });
   return { q, g, saws };
 }
-function tone(f, len, vol, when = 0) {
-  if (!soundOn) return;
-  const { ctx, out } = audio, o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + when;
-  o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len);
-}
-const bell = () => { for (const t of [0, .13]) { tone(2100, .7, .12, t); tone(3370, .5, .06, t); } };
-const chime = () => [660, 880, 1320].forEach((f, i) => tone(f, .6, .1, i * .12));
+const sfx = createSfx(() => soundOn ? audio : null);
+const bell = () => sfx(bike.spec.engine && !bike.spec.electric ? 'horn' : 'bell');
 function sound(dt) {
   if (!soundOn) return;
   const s = bike.state, v = Math.abs(s.speed), now = audio.ctx.currentTime, set = (n, val) => n.g.gain.setTargetAtTime(val, now, .08);
@@ -397,14 +407,37 @@ function sound(dt) {
   const hush = bike.spec.electric ? .35 : 1, m = audio.motor, car = isCar(), gear = Math.floor(v / 6), rev = v < .3 ? 0 : (v - gear * 6) / 6 * .7 + Math.min(.3, gear * .1);
   set(m, bike.spec.engine ? (input.throttle ? .07 : .035) * hush : 0); m.q.frequency.setTargetAtTime((car ? 260 : 500) + rev * 700 + input.throttle * 250, now, .08);
   for (const { o, k } of m.saws) o.frequency.setTargetAtTime((car ? 48 : bike.spec.electric ? 190 : 85) * (1 + rev * 1.7) * k, now, .07);
-  if (!bike.spec.engine && !input.throttle && v > 1) { clickPhase += v * dt * 5; if (clickPhase > 1) { clickPhase %= 1; tone(3000, .012, .025); } } // freewheel
-  if (s.hits !== hits) { hits = s.hits; tone(90, .25, Math.min(.5, s.impact * .06)); }
+  if (!bike.spec.engine && !input.throttle && v > 1) { clickPhase += v * dt * 5; if (clickPhase > 1) { clickPhase %= 1; sfx('freewheel'); } } // freewheel
+  if (s.hits !== hits) { hits = s.hits; if (s.impact > .8) sfx('crash', Math.min(1, s.impact / 8)); }
 }
+
+// The loops hold their last level, so fade them while the ride is paused.
+function hush() { if (audio) for (const n of [audio.wind, audio.tyre, audio.skid, audio.motor]) n.g.gain.setTargetAtTime(0, audio.ctx.currentTime, .05); }
+function showSound() {
+  $('#sound').textContent = `Sound: ${wantSound ? 'on' : 'off'}`; $('#sound').ariaPressed = wantSound;
+  $('#mute').ariaPressed = wantSound; $('#mute').title = wantSound ? 'Turn sound off (X)' : 'Turn sound on (X)';
+}
+function setSound(on, save = true) {
+  wantSound = soundOn = on;
+  if (on) { startAudio(); if (!document.hidden) audio.ctx.resume(); hits = bike.state.hits; } else audio?.ctx.suspend();
+  if (save) try { localStorage.setItem('doha-sound', on ? 'on' : 'off'); } catch { /* kept for this visit only */ }
+  showSound();
+  if (on && save) sfx('start');
+}
+const wake = e => {
+  if (e.target.closest?.('#mute,#sound') || e.code === 'KeyX') return;   // these decide for themselves
+  if (wantSound && !soundOn) setSound(true, false);
+  if (soundOn && audio.ctx.state !== 'running' && !document.hidden) audio.ctx.resume();
+};
+for (const ev of ['pointerup', 'keydown']) addEventListener(ev, wake, true);
+document.addEventListener('visibilitychange', () => { if (soundOn) audio.ctx[document.hidden ? 'suspend' : 'resume'](); });
+// Every button clicks, apart from those with a sound of their own.
+addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('#mute,#sound,#pedals,#work,#sgo,[data-k],[data-o]')) sfx('tap'); });
 
 // ---------- menu ----------
 $('#keys').innerHTML = (touch
   ? [['Deliver', 'start a shift: collect an order, stop at the light, beat the clock'], ['Vehicle', 'choose what to ride or drive, and an outfit'], ['Street', 'tap the blue sign to change it'], ['Steer', 'left pad'], ['Go', 'hold; double tap and hold to sprint'], ['Brake', 'hold; keep holding to roll back'], ['Destination', 'tap it to skip to another place or order']]
-  : [['W S', 'go, brake and reverse'], ['1 to 4', 'bicycle, e-scooter, motorbike, car'], ['O', 'next outfit'], ['J', 'start or end a delivery shift'], ['V', 'choose vehicle and outfit'], ['A D', 'steer'], ['Shift', 'sprint'], ['Space', 'skid, or handbrake in the car'], ['E', 'hop, on the bicycle'], ['C', 'camera'], ['T', 'day, sunset, night'], ['G', 'change street'], ['N', 'another destination'], ['R', 'back on the street'], ['B', 'bell, with sound on'], ['M', 'menu']]
+  : [['W S', 'go, brake and reverse'], ['1 to 4', 'bicycle, e-scooter, motorbike, car'], ['O', 'next outfit'], ['J', 'start or end a delivery shift'], ['V', 'choose vehicle and outfit'], ['A D', 'steer'], ['Shift', 'sprint'], ['Space', 'skid, or handbrake in the car'], ['E', 'hop, on the bicycle'], ['C', 'camera'], ['T', 'day, sunset, night'], ['G', 'change street'], ['N', 'another destination'], ['X', 'sound on or off'], ['R', 'back on the street'], ['B', 'bell, with sound on'], ['M', 'menu']]
 ).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
 $('#district').innerHTML = Object.keys(DISTRICTS).map(d => `<option>${d}</option>`).join('');
 const sheet = $('#sheet');
@@ -420,7 +453,8 @@ $('#shed').addEventListener('click', e => { const b = e.target.closest('[data-k]
 // While the picker is open the view shifts up, so that the vehicle stays in sight above it.
 function openShed() { release(); $('#shed').showModal(); camera.setViewOffset(innerWidth, innerHeight, 0, Math.min($('#shed').offsetHeight * .62, innerHeight * .34), innerWidth, innerHeight); }
 $('#shed').addEventListener('close', () => camera.clearViewOffset());
-function openMenu() { release(); $('#err').textContent = ''; sheet.showModal(); }
+function openMenu() { release(); hush(); $('#err').textContent = ''; sheet.showModal(); }
+showSound();
 const TIMES = [[0, 'Day'], [.36, 'Sunset'], [1, 'Night']];
 function toggleTime(to) { // day, sunset, night, and round again; the button names what comes next
   let i = TIMES.findIndex(t => t[0] === nightGoal); i = TIMES.some(t => t[0] === to) ? TIMES.findIndex(t => t[0] === to) : (i + 1) % 3;
@@ -429,7 +463,7 @@ function toggleTime(to) { // day, sunset, night, and round again; the button nam
 const click = (id, f) => $(id).addEventListener('click', f);
 click('#menu', openMenu); click('#garage', openShed); click('#ride', () => $('#shed').close()); click('#cam', nextCamera); click('#time', () => toggleTime()); click('#goal', nextGoal);
 click('#resume', () => sheet.close()); click('#respawn', () => { respawn(); jumped(); sheet.close(); }); click('#work', () => work(!working));
-click('#sound', () => { startAudio(); soundOn = !soundOn; audio.ctx[soundOn ? 'resume' : 'suspend'](); $('#sound').textContent = `Sound: ${soundOn ? 'on' : 'off'}`; $('#sound').ariaPressed = soundOn; bell(); });
+for (const id of ['#sound', '#mute']) click(id, () => setSound(!wantSound));
 click('#copyq', async e => {
   const q = overpassQuery(DISTRICTS[$('#district').value]);
   try { await navigator.clipboard.writeText(q); e.target.textContent = 'Copied'; setTimeout(() => e.target.textContent = 'Copy the map query', 1800); }
@@ -464,7 +498,7 @@ function update(dt) {
   bike.step(dt, input, world);
   const s = bike.state;
   surf = built.surfaceAt(s.x, s.z);
-  if (surf.type === 'water') { wet += dt; if (wet > 1.2) { toast('That was the water. Back to dry land.'); respawn(lastDry); } }
+  if (surf.type === 'water') { if (!wet) sfx('splash'); wet += dt; if (wet > 1.2) { toast('That was the water. Back to dry land.'); respawn(lastDry); } }
   else { wet = 0; if (surf.road && !s.crashed && frame % 30 === 0) lastDry = { x: s.x, z: s.z, heading: s.heading }; }
   runJob(dt);
   if (s.impact > 1.5) shake = Math.max(shake, Math.min(1, s.impact / 8));
@@ -517,5 +551,5 @@ async function start(saved) {
   } catch (e) { console.error(e); $('#msg').textContent = 'The map could not be loaded: ' + e.message; $('#pct').hidden = true; }
 }
 // For tests: step the clock by hand (#test stops the loop).
-window.ride = { step: (dt, n = 1) => { for (let i = 0; i < n; i++) update(dt); }, draw, get traffic() { return traffic; }, get people() { return people; }, get built() { return built; }, get bike() { return bike; }, choose, camera, work, picker, get order() { return order; }, get shift() { return shift; }, keys, renderer, respawn, get city() { return city; }, get goals() { return goals; }, setCity, night: t => { night = nightGoal = t; applyTime(t); }, cam: i => { camI = i; } };
+window.ride = { step: (dt, n = 1) => { for (let i = 0; i < n; i++) update(dt); }, draw, get traffic() { return traffic; }, get people() { return people; }, get built() { return built; }, get bike() { return bike; }, choose, camera, work, picker, get order() { return order; }, get shift() { return shift; }, keys, renderer, respawn, get city() { return city; }, get goals() { return goals; }, setCity, night: t => { night = nightGoal = t; applyTime(t); }, cam: i => { camI = i; }, sharpness: r => { ratio = r; resize(); } };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
