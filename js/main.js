@@ -449,7 +449,7 @@ click('#live', async e => {
 });
 const readFile = async f => f && swap(await f.text());
 $('#file').addEventListener('change', e => { readFile(e.target.files[0]); e.target.value = ''; });
-$('.file').addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && $('#file').click());
+click('#openfile', () => $('#file').click());
 addEventListener('dragover', e => { e.preventDefault(); if (!sheet.open) openMenu(); $('#drop').classList.add('over'); });
 addEventListener('dragleave', () => $('#drop').classList.remove('over'));
 addEventListener('drop', e => { e.preventDefault(); $('#drop').classList.remove('over'); readFile(e.dataTransfer.files[0]); });
@@ -495,23 +495,26 @@ function tick(now) {
 async function readMap(url) { // streams so that the bar shows real progress
   const r = await fetch(url); if (!r.ok) throw new Error('map file ' + r.status);
   const total = +r.headers.get('Content-Length') || 4e5, reader = r.body.getReader(), parts = []; let got = 0;
-  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; $('#bar i').style.width = Math.min(90, 5 + 85 * got / total) + '%'; }
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; loading(40 + 45 * Math.min(1, got / total)); }
   return new Blob(parts).text();
 }
 async function start(saved) {
   try {
-    setCity(await readMap('data/doha.json'));
+    loading(40, 'Loading the streets of Doha');
+    const map = await readMap('data/doha.json');
+    loading(88, 'Building the city'); await new Promise(r => setTimeout(r, 80));   // building blocks the page, so let this show first
+    setCity(map);
     const crowd = Promise.all([import('./traffic.js'), import('./people.js')]).then(([a, b]) => { life = { ...a, ...b }; populate(); }).catch(e => console.warn('No traffic:', e));
     if (location.hash.includes('test')) await Promise.all([crowd, built.photos]);
     if (saved?.vehicle) choose(saved.vehicle, saved.outfit);
     if (saved?.x != null && !saved.other) { respawn(saved); bike.state.distance = saved.d || 0; if (saved.night) toggleTime(saved.night === true ? 1 : saved.night); }
     if (saved?.working) work(true); else nextGoal(); resize(); applyTime(night);
-    $('#hud').hidden = false; $('#bar i').style.width = '100%';
+    $('#hud').hidden = false; loading(100);
     if (!location.hash.includes('test')) renderer.setAnimationLoop(tick);
-    $('#card').classList.add('gone'); setTimeout(() => $('#card').hidden = true, 700);
+    $('#card').classList.add('gone'); setTimeout(() => $('#card').hidden = true, 1000);
     $('#view').focus();
     window.claude?.hot?.snapshot?.(() => ({ x: bike.state.x, z: bike.state.z, heading: bike.state.heading, d: bike.state.distance, night: nightGoal, other: custom, vehicle: kind, outfit, working }));
-  } catch (e) { console.error(e); $('#msg').textContent = 'The map could not be loaded: ' + e.message; $('#bar').hidden = true; }
+  } catch (e) { console.error(e); $('#msg').textContent = 'The map could not be loaded: ' + e.message; $('#pct').hidden = true; }
 }
 // For tests: step the clock by hand (#test stops the loop).
 window.ride = { step: (dt, n = 1) => { for (let i = 0; i < n; i++) update(dt); }, draw, get traffic() { return traffic; }, get people() { return people; }, get built() { return built; }, get bike() { return bike; }, choose, camera, work, picker, get order() { return order; }, get shift() { return shift; }, keys, renderer, respawn, get city() { return city; }, get goals() { return goals; }, setCity, night: t => { night = nightGoal = t; applyTime(t); }, cam: i => { camI = i; } };
