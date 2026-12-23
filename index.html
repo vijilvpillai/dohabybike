@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Doha by bike</title>
+<meta name="claude:search" content="A 3D cycling simulator set in Doha, Qatar, built from OpenStreetMap streets, building footprints and trees. Ride a bicycle, e-scooter or motorbike, or drive a car, with WASD or touch controls, choose a rider outfit such as a delivery uniform, take timed delivery jobs for pay and star ratings, pick any street from a tappable map, follow a marker to named buildings, switch between day, sunset and night, ride behind the handlebars or follow from behind among traffic and pedestrians, or load your own GeoJSON or Overpass extract. Three.js city riding game with a minimap and speedometer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light;--maroon:#8a1538;--deep:#5e0c25;--white:#fffaf5;--sign:#0b57a4;--ink:#2b1a1d;--sand:#e9c79c;
+  --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);--l:env(safe-area-inset-left,0px);--r:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#e0b98f;color:var(--white);font:16px/1.45 "Readex Pro",system-ui,sans-serif;
+  overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,select{font:inherit;color:inherit;border:0;border-radius:6px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#card{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;background:var(--maroon);transition:opacity .6s;z-index:5}
+#card.gone{opacity:0;pointer-events:none}
+/* the nine white points of the Qatari flag, down the left edge */
+#card::before{content:"";position:absolute;inset:0 auto 0 0;width:clamp(56px,17vw,190px);background:var(--white);
+  clip-path:polygon(0 0,60% 0,100% 5.55%,60% 11.1%,100% 16.65%,60% 22.2%,100% 27.75%,60% 33.3%,100% 38.85%,60% 44.4%,100% 50%,60% 55.5%,100% 61.1%,60% 66.6%,100% 72.2%,60% 77.7%,100% 83.3%,60% 88.8%,100% 94.4%,60% 100%,0 100%)}
+#card>*{margin-inline-start:clamp(48px,15vw,170px)}
+#card h1{font-size:clamp(34px,8vw,52px);line-height:1.05;font-weight:600;margin-block:0 10px}
+#card p{margin-block:0 18px;max-width:34ch}
+#bar{width:min(240px,50vw);height:6px;background:var(--deep);border-radius:3px;overflow:hidden}
+#bar i{display:block;height:100%;width:4%;background:var(--white);transition:width .25s}
+</style>
+<canvas id="view" aria-label="3D view of Doha from behind a bicycle" tabindex="0"></canvas>
+<div id="card"><h1>Doha by bike</h1><p id="msg" role="status">Loading streets, buildings and trees from OpenStreetMap</p><div id="bar"><i></i></div></div>
+
+<style>
+#hud>*{position:fixed}
+#plate{top:calc(12px + var(--t));left:calc(12px + var(--l));max-width:min(56vw,360px);background:var(--sign);border:2px solid #fff;border-radius:6px;padding:7px 14px 8px;box-shadow:0 2px 10px #0004}
+#plate b{display:block;font-weight:600;font-size:17px;line-height:1.25}#plate span{display:block;font-size:15px;line-height:1.35}
+#plate em{display:block;font-style:normal;font-size:13px;line-height:1.4}#plate em svg{width:10px;height:7px;margin-inline-start:3px}
+#plate button{position:absolute;inset:0;width:100%;background:none}#plate:hover{background:#0d66bf}#plate:focus-within{outline:3px solid #fff;outline-offset:2px}
+#side{top:calc(88px + var(--t));left:calc(12px + var(--l));width:min(56vw,340px);display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}#side>*{max-width:100%}
+#goal{pointer-events:auto;background:var(--maroon);display:flex;align-items:center;gap:10px;padding:6px 14px 6px 10px;text-align:start;font-size:14px;line-height:1.3;box-shadow:0 2px 10px #0004}
+#goal svg{flex:none;width:26px;height:26px;transition:transform .15s linear}
+#goal b{display:block;font-weight:600}#goal small{display:block;font-size:13px}#goal small:empty,.free #left{display:none}
+#left{display:block;height:5px;margin:5px 0 3px;border-radius:3px;background:#0005;overflow:hidden}#left i{display:block;height:100%;background:#fff;transform-origin:0 0}#goal.late{background:#d3231c}
+#shift{background:var(--white);color:var(--ink);border-radius:6px;padding:5px 12px;font-size:14px;font-weight:500;box-shadow:0 2px 10px #0004}
+#tools button[aria-pressed=true],#tools button[aria-pressed=true]:hover{background:var(--white);color:var(--ink)}
+#map{top:calc(12px + var(--t));right:calc(12px + var(--r));width:clamp(112px,30vw,176px);aspect-ratio:1;border-radius:50%;border:3px solid var(--white);box-shadow:0 2px 12px #0005;background:#ecdcc4}
+#speed{left:calc(16px + var(--l));bottom:calc(14px + var(--b));text-shadow:0 1px 8px #000a,0 0 2px #0008;line-height:1}
+#speed b{font-size:clamp(48px,11vw,76px);font-weight:600;font-variant-numeric:tabular-nums}#speed small{font-size:16px;margin-inline-start:6px}
+#speed div{width:130px;height:6px;margin-top:8px;border-radius:3px;background:#0006;overflow:hidden}#speed i{display:block;height:100%;background:var(--white);transform-origin:0 0}
+#speed span{display:block;font-size:14px;margin-top:8px}
+#tools{right:calc(12px + var(--r));bottom:calc(32px + var(--b));display:flex;gap:8px}
+#tools button{background:var(--maroon);padding:0 14px;font-size:15px;box-shadow:0 2px 10px #0004}#tools button:hover,#goal:hover{background:#a01b44}
+#credit{right:calc(12px + var(--r));bottom:calc(6px + var(--b));font-size:13px;line-height:1.3;text-shadow:0 1px 4px #000b}#credit a{color:#fff}
+#hint{left:50%;bottom:calc(92px + var(--b));transform:translateX(-50%);display:flex;gap:18px;align-items:end;background:#2b1a1dd9;border-radius:10px;padding:12px 20px;font-size:14px;transition:opacity .5s;white-space:nowrap}
+#hint.gone{opacity:0;pointer-events:none}#hint div{text-align:center}#hint kbd{display:block;font:600 16px "Readex Pro",sans-serif;background:var(--white);color:var(--ink);border-radius:5px;padding:4px 9px;margin-bottom:4px}
+#toast{background:var(--white);color:var(--ink);padding:10px 14px;border-radius:6px;font-size:15px;line-height:1.35;font-weight:500;opacity:0;transition:opacity .3s;box-shadow:0 2px 10px #0004}#toast.on{opacity:1}
+.touch #hint,.engine #speed div{display:none}
+#pad,#pedals{display:none}
+.touch #pad{display:block;left:calc(14px + var(--l));bottom:calc(24px + var(--b));width:min(42vw,170px);height:84px;border-radius:42px;background:#2b1a1d80;border:2px solid #fff9;touch-action:none}
+#pad i{position:absolute;left:50%;top:50%;width:66px;height:66px;margin:-33px;border-radius:50%;background:var(--white);box-shadow:0 2px 8px #0006}
+#pad::before,#pad::after{content:"";position:absolute;top:32px;border:8px solid transparent}#pad::before{left:4px;border-right-color:#fff}#pad::after{right:4px;border-left-color:#fff}
+.touch #pedals{display:flex;align-items:end;gap:10px;right:calc(14px + var(--r));bottom:calc(30px + var(--b))}
+#pedals button{touch-action:none;color:#fff;font-weight:600;font-size:15px;border:2px solid #fff9;border-radius:50%;padding:0}
+#go{width:92px;height:92px;background:var(--maroon)}#stop{width:68px;height:68px;background:#2b1a1da0}#pedals button.on{background:var(--white);color:var(--ink)}
+.touch #speed{left:calc(16px + var(--l));bottom:calc(120px + var(--b))}.touch #speed b{font-size:46px}.touch #speed span{display:none}.touch #speed div{width:96px}
+.touch #tools{top:calc(24px + var(--t) + clamp(112px,30vw,176px));bottom:auto;flex-direction:column}
+@media(max-width:600px){#plate b{font-size:15px}#hint{gap:10px;padding:10px 12px;font-size:13px}#hint kbd{font-size:14px;padding:3px 7px}}
+@media(max-height:480px){.touch #tools{flex-direction:row;top:calc(12px + var(--t));right:calc(28px + var(--r) + clamp(112px,30vw,176px))}.touch #speed{left:calc(202px + var(--l));bottom:calc(40px + var(--b))}.touch #tools{flex-wrap:wrap;justify-content:end;max-width:calc(100vw - 460px)}}
+</style>
+<div id="hud" class="free" hidden>
+  <div id="plate"><b dir="auto"></b><span></span><em>Change street <svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="#fff" stroke-width="2"/></svg></em><button id="street" aria-label="Change street"></button></div>
+  <div id="side">
+  <button id="goal" title="Skip to another destination (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7 18-7-4-7 4z" fill="#fff"/></svg><span><small></small><b></b><span></span><i id="left"><i></i></i></span></button>
+  <div id="shift" hidden></div>
+  <div id="toast" role="status"></div>
+  </div>
+  <canvas id="map" width="352" height="352" aria-label="Map around you"></canvas>
+  <div id="speed"><b>0</b><small>km/h</small><div title="Sprint energy"><i></i></div><span></span></div>
+  <div id="hint"><div><kbd>W</kbd>go</div><div><kbd>S</kbd>brake</div><div><kbd>A D</kbd>steer</div><div><kbd>Shift</kbd>sprint</div><div><kbd>Space</kbd>skid</div><div><kbd>1 – 4</kbd>vehicle</div></div>
+  <div id="tools"><button id="work" aria-pressed="false">Deliver</button><button id="garage">Vehicle</button><button id="cam">Camera</button><button id="time">Sunset</button><button id="menu">Menu</button></div>
+  <div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></div>
+  <div id="pad" role="slider" aria-label="Steer" aria-valuenow="0"><i></i></div>
+  <div id="pedals"><button id="stop">Brake</button><button id="go">Go</button></div>
+</div>
+
+<style>
+#sheet{position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;border:0;border-radius:12px;padding:22px;background:var(--white);color:var(--ink);-webkit-user-select:text;user-select:text}
+#sheet::backdrop{background:#2b1a1d99}
+#sheet h2{margin:0 0 4px;font-size:26px;line-height:1.1;font-weight:600}#sheet h3{margin:20px 0 6px;font-size:17px;font-weight:600}#sheet p{margin:0 0 10px}
+#sheet button,#sheet select,#sheet .file{display:inline-flex;align-items:center;background:var(--maroon);color:#fff;padding:0 16px;min-height:44px;border-radius:6px;font-size:16px;cursor:pointer}
+#sheet select{background:#efe3d6;color:var(--ink);width:100%;margin-bottom:10px}#sheet .plain{background:#efe3d6;color:var(--ink)}
+#sheet .row{display:flex;flex-wrap:wrap;gap:8px}#sheet a{color:var(--maroon)}
+#keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 16px;margin:0;font-size:15px}#keys dt{font-weight:600}#keys dd{margin:0}
+#drop.over{outline:3px dashed var(--maroon);outline-offset:6px}
+#err{color:#a5102f;font-weight:500}
+</style>
+<dialog id="sheet" aria-labelledby="sheettitle">
+  <h2 id="sheettitle">Doha by bike</h2>
+  <p id="about"></p>
+  <div class="row"><button id="resume">Keep riding</button><button id="respawn" class="plain">Back to the start</button><button id="sound" class="plain" aria-pressed="false">Sound: off</button></div>
+  <div id="drop">
+    <h3>Ride another part of Doha</h3>
+    <select id="district" aria-label="District"></select>
+    <div class="row"><button id="live" hidden>Load from OpenStreetMap</button><button id="copyq" class="plain">Copy the map query</button><label class="file" tabindex="0">Open a map file<input id="file" type="file" accept=".json,.geojson,application/json,application/geo+json" hidden></label></div>
+    <p style="margin-top:10px">Paste the query into <a href="https://overpass-turbo.eu/">Overpass Turbo</a>, run it, export as GeoJSON or raw data, then open the file here. Any OpenStreetMap extract up to 9 km wide works.</p>
+    <p id="err" role="alert"></p>
+  </div>
+  <p style="margin-top:14px">Ground and wall photographs: <a href="https://polyhaven.com">Poly Haven</a> and <a href="https://ambientcg.com">ambientCG</a> (CC0).</p>
+  <h3>Controls</h3>
+  <dl id="keys"></dl>
+</dialog>
+
+<style>
+#shed{position:fixed;inset:auto 0 calc(12px + var(--b));margin:auto;width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:12px;padding:18px;background:var(--white);color:var(--ink)}
+#shed::backdrop{background:transparent}
+#shed h2{margin:0 0 8px;font-size:17px;font-weight:600}#shed h2+div{margin-bottom:16px}
+#shed .pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#shed .pick button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:62px;padding:8px 4px;font-size:14px;line-height:1.2;background:#efe3d6;color:var(--ink)}
+#shed .pick button[aria-pressed=true]{background:var(--maroon);color:#fff}
+#shed #vehicles{grid-template-columns:repeat(4,minmax(0,1fr))}
+#shed .pick svg{max-width:100%;width:46px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#shed .pick i{width:46px;height:18px;border-radius:4px;border:2px solid #fff;box-shadow:0 0 0 1px #0003}
+#shed #ride{width:100%;background:var(--maroon);color:#fff;font-size:16px}
+</style>
+<dialog id="shed" aria-label="Vehicle and outfit">
+  <h2>Vehicle</h2><div class="pick" id="vehicles"></div>
+  <h2>Outfit</h2><div class="pick" id="outfits"></div>
+  <button id="ride">Ride</button>
+</dialog>
+
+<style>
+#streets{position:fixed;inset:0;margin:auto;width:min(760px,calc(100vw - 20px));height:min(640px,calc(100dvh - 20px - var(--t) - var(--b)));border:0;border-radius:14px;padding:0;overflow:hidden;background:var(--white);color:var(--ink)}
+#streets[open]{display:grid;grid-template-rows:minmax(0,1fr) auto auto}#streets::backdrop{background:#2b1a1d99}
+#stop2{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px;pointer-events:none}#stop2>*{pointer-events:auto}
+#stop2 h2{margin:0;font-size:20px;line-height:1.1;font-weight:600;background:var(--maroon);color:#fff;border-radius:6px;padding:11px 14px;white-space:nowrap}
+#sfind{flex:1;min-height:44px;border:0;border-radius:6px;padding:0 12px;font:16px "Readex Pro",sans-serif;background:#fffaf5f2;color:var(--ink);box-shadow:0 1px 6px #0003}#sfind::placeholder{color:#6d585c}#sfind:focus-visible{outline:3px solid var(--sign)}
+#sclose{margin-inline-start:auto;width:44px;background:#fffaf5f2;color:var(--ink);font-size:22px;line-height:1;box-shadow:0 1px 6px #0003}
+#smap{display:block;width:100%;height:100%;min-height:150px;cursor:pointer;background:#ecdcc4}
+#srow{display:flex;align-items:center;background:var(--sand)}#srow>button{flex:none;width:44px;height:64px;background:none;color:var(--ink);font-size:26px}
+#scards{flex:1;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px max(12px,calc(50% - 132px));scrollbar-width:none}#scards::-webkit-scrollbar{display:none}
+#scards button{flex:none;width:264px;min-height:92px;display:flex;align-items:center;gap:12px;text-align:start;scroll-snap-align:center;background:var(--sign);color:#fff;border:2px solid #fff;border-radius:8px;padding:9px 12px;opacity:.62;transform:scale(.94);transition:opacity .2s,transform .2s}
+#scards button[aria-selected=true]{opacity:1;transform:none;box-shadow:0 3px 12px #0005}
+#scards svg{flex:none;width:52px;height:52px;fill:none;stroke:#ffd977;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#scards bdi,#scards b,#scards small{display:block}#scards b{font-size:16px;line-height:1.2;font-weight:600}#scards small{font-size:13px;line-height:1.35}#scards p{margin:28px auto}
+#sfoot{display:flex;gap:8px;padding:10px}#sfoot button{min-height:48px;padding:0 16px;font-size:16px}#sluck{background:#efe3d6;color:var(--ink);white-space:nowrap}#sgo{flex:1;background:var(--maroon);color:#fff;font-weight:500;line-height:1.2}#sgo:disabled{opacity:.5}
+@media(max-width:600px){#srow>button{display:none}}
+@media(max-height:480px){#scards{padding-block:6px}#scards button{min-height:64px;padding-block:5px}#sfoot{padding-block:6px}#sfoot button{min-height:44px}#smap{min-height:90px}}
+</style>
+<dialog id="streets" aria-labelledby="stitle">
+  <canvas id="smap" aria-label="Map of the district. Tap a street to choose it."></canvas>
+  <div id="stop2"><h2 id="stitle">Where to?</h2><input id="sfind" type="search" placeholder="Search" aria-label="Find a street or landmark"><button id="sclose" aria-label="Close">×</button></div>
+  <div id="srow"><button id="sprev" aria-label="Previous street">‹</button><div id="scards" role="listbox" aria-label="Streets"></div><button id="snext" aria-label="Next street">›</button></div>
+  <div id="sfoot"><button id="sluck">Surprise me</button><button id="sgo">Go</button></div>
+</dialog>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"}}</script>
+<script type="module" src="js/main.js"></script>
+</body></html>
