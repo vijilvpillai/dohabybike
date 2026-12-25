@@ -82,7 +82,7 @@
       "slug": "lusail",
       "name": "Lusail",
       "bbox_swne": [
-        25.385,
+        25.3806,
         51.4885,
         25.4225,
         51.533
@@ -129,7 +129,7 @@
       "name": "Aspire Zone and Aspire Park",
       "bbox_swne": [
         25.2535,
-        51.4315,
+        51.4282,
         25.27,
         51.453
       ],
@@ -261,6 +261,29 @@
         "21"
       ],
       "register": "schemas/districts/gewan_buildings.json"
+    },
+    {
+      "slug": "museums",
+      "name": "Museums and the Corniche",
+      "bbox_swne": [
+        25.2838,
+        51.533,
+        25.2992,
+        51.5525
+      ],
+      "origin": {
+        "name": "Museum of Islamic Art",
+        "lat": 25.2953,
+        "lon": 51.5392
+      },
+      "offset_from_burj_doha_en_m": [
+        1097,
+        -2455
+      ],
+      "briefs": [
+        "22"
+      ],
+      "register": "schemas/districts/museums_buildings.json"
     }
   ]
 }

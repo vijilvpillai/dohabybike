@@ -5,7 +5,7 @@ A 3D riding game set in West Bay, Doha: plain ES modules and three.js, with the 
 There are two parts to the work:
 
 1. **The game** (this repo), which runs today.
-2. **The Blender asset plan** (`master_orchestrator.md`, `agents/`, `schemas/`, `scripts/`), which describes photorealistic scenes of eleven Doha districts to be modelled through Blender MCP and exported as GLB. Landmarks from West Bay, Msheireb, The Pearl, Lusail, the airport, Aspire Zone, Katara and Old Doha Port are in the game.
+2. **The Blender asset plan** (`master_orchestrator.md`, `agents/`, `schemas/`, `scripts/`), which describes photorealistic scenes of twelve Doha districts to be modelled through Blender MCP and exported as GLB. Landmarks from West Bay, Msheireb, The Pearl, Lusail, the airport, Aspire Zone, Katara and Old Doha Port are in the game.
 
 ## Run and check
 
@@ -16,7 +16,7 @@ python3 -m http.server 8000
 Open http://localhost:8000. It must be served over HTTP, and needs internet access for three.js (jsDelivr, version pinned in the import map in `index.html`) and the font.
 
 - `http://localhost:8000/#test` loads everything but does not start the animation loop. Drive it from the console with `window.ride` (defined at the end of `js/main.js`): `ride.step(1/60, 120); ride.draw()`, `ride.night(0..1)`, `ride.cam(0..2)`, `ride.choose('car', 'casual')`.
-- Some logic modules import neither three.js nor the DOM, so they can be checked in Node: `bike-physics.js`, `city-query.js`, `geo.js`, `life-graph.js`, `jobs.js`, `car-physics.js`, `dune-field.js`. Keep them that way.
+- Some logic modules import neither three.js nor the DOM, so they can be checked in Node: `bike-physics.js`, `city-query.js`, `geo.js`, `life-graph.js`, `jobs.js`, `car-physics.js`, `dune-field.js`, `signals.js`. Keep them that way.
 - Check visual changes by day, sunset and night, and in the touch/low-quality path as well as on desktop.
 
 ## Code map
@@ -29,7 +29,10 @@ Open http://localhost:8000. It must be served over HTTP, and needs internet acce
 | `city-query.js`, `city-street-field.js` | Collision, surface type and kerb height |
 | `bike.js`, `bike-physics.js`, `*-mesh.js`, `bike-parts.js` | Player vehicles: one physics model, one mesh module per vehicle |
 | `car-physics.js` | The electric car: pedals, regeneration, drive modes, axle loads, tyres and springs |
+| `car-cabin.js` | The inside of the car: dashboard, steering wheel and hands, mirrors, centre screen |
+| `attractions.js`, `city-extras.js` | Sights that search finds from anywhere; footbridges, railings, Woqod stations and Tea Time |
 | `dune-field.js`, `dunes.js` | The Inland Sea desert: heights and shoreline; drawing, camp, wheel spray and destinations |
+| `signals.js` | Traffic lights: what they show, which lanes obey them, and who crosses on red |
 | `sea.js`, `boat-mesh.js` | Where boats can sail, shore collisions and sights from the water; the yacht and dhow |
 | `traffic.js`, `people.js`, `life-*.js` | Traffic and pedestrians, imported after the city is on screen |
 | `landmarks.js` | Bundled districts and their landmark models from Blender |
@@ -47,8 +50,15 @@ Open http://localhost:8000. It must be served over HTTP, and needs internet acce
 - **Boats:** vehicles with `boat: true` in `bike.js` use the same physics in the world of `sea.js`, which is all grip and has shores for walls. They sail in the largest open water, or in the water at `moor` in `BUNDLED` if that is set (The Pearl uses its marina). Bridges and piers block them.
 - **Collisions:** three circles per vehicle (front, rear, middle). Without the middle one, building corners slip between the other two and pin the vehicle.
 - **Car:** `bike-physics.js` calls `car-physics.js` (`model` in the tuning) in place of its pedals and tyres, and still does walls, hills and jumps. The car's figures are in `DRIVE_MODES`, `REGEN` and `VEHICLES.car`. Letting go of the pedal slows it to a stop. It has a screen (`#dash`) in place of the speedometer. No car maker's name or logo.
+- **Driver's seat:** the car's first camera sits in `car-cabin.js`, built when first used; the outside is hidden meanwhile. The mirrors share one small picture of the road behind, drawn every third frame after the main one, on computers only. It is the first thing dropped when frames are slow.
+- **Cameras:** the camera button cycles own view, following and from above; the bird's-eye view has a button of its own (`setBird`). All are in `CAMS` in `main.js`. The bird's-eye one stands `zoom` metres above the ground, or above the tallest tower within 320 m, and goes straight overhead when a tower would hide the vehicle, unless the user has tilted it by dragging (`tiltBack`). In the other views dragging up looks up (`lookUp`). Traffic, people and scenery are then placed around the vehicle, not the camera.
+- **Traffic lights:** the lamps are drawn by `signalMaterial` in `city-street-props.js` and worked out again by `light()` in `signals.js`. The cycle is written in both, so change both. Traffic obeys them (`lamp` in `life-drive.js`). Most lights have a camera pole; a car or motorbike that crosses on red and goes 5 m into the junction gets a challan (`caught` in `main.js`): QR 6,000 and 7 points, the reported fine in Qatar. The record is kept in `localStorage` under `doha-challans`.
+- **Attractions:** `ATTRACTIONS` gives each sight its `place` (a key of `BUNDLED`) and position. It must lie on that map, or within 400 m of its edge. `goSee` in `main.js` loads the map if needed.
+- **Bridges:** the ground is flat, so `geo.js` moves footbridges that cross a road into `overpasses`, and `city-extras.js` hangs them over it. You cannot ride on them. Road flyovers stay at street level. Bridges over water get railings that stop vehicles.
+- **Real brands:** Woqod (with Sidra), Tea Time and Snoonu are drawn after photographs the user supplied, with lettering made on canvases, not logo files. Buildings flagged `drawn` get their shape from `city-extras.js` instead of `city-buildings.js`.
+- **Tea Time:** the shopfront in `city-extras.js` follows the user's photo of a Doha outlet. In a large mapped block it takes only the corner closest to the mapped point. Its size is an estimate.
 - **Desert:** a map with `"dunes": true` (`data/inland-sea.json`) goes to `buildDunes` instead of `parseCity` and `buildCity`. The result has `hilly`, which turns on slopes and jumps, and its city has `wild`, which turns off traffic, people, streets and deliveries. The shoreline and dune field are mapped; dune heights, dune shapes and the camp are made up, and the menu says so.
-- **Menus:** phones show three buttons (vehicle, camera, menu); everything else is a tile in the menu (`TILE` in `main.js`). Keep technical options inside the folded sections, and touch targets at 44 px or more.
+- **Menus:** phones show four buttons (vehicle, camera, bird's eye, menu); everything else is a tile in the menu (`TILE` in `main.js`). Keep technical options inside the folded sections, and touch targets at 44 px or more.
 - **Large maps:** `areaAt` in `city-query.js` runs thousands of times while riding, so keep it cheap. Time any change to ground or street furniture on Lusail, the largest map (about 1.3 s to build).
 - **Randomness:** place generated scenery with the seeded `rng` and `hashId` from `city-util.js`, not `Math.random()`.
 - **Data honesty:** names and mapped heights come from OSM; estimated heights are flagged `heightKnown: false`. Do not present invented data as mapped.
@@ -58,15 +68,15 @@ Open http://localhost:8000. It must be served over HTTP, and needs internet acce
 
 ## Blender asset plan
 
-Twenty-one briefs in `agents/` split up the work across eleven separate district scenes: West Bay, Msheireb, The Pearl, Lusail, Hamad International Airport, Aspire Zone, Katara, the Qatar Airways Towers, Old Doha Port, West Walk and Gewan Island. Read `master_orchestrator.md` and the relevant `agents/NN_*.md` before modelling anything. The constraints below are copied from the orchestrator, so change both together.
+Twenty-two briefs in `agents/` split up the work across twelve separate district scenes: West Bay, the museums, Msheireb, The Pearl, Lusail, Hamad International Airport, Aspire Zone, Katara, the Qatar Airways Towers, Old Doha Port, West Walk and Gewan Island. Read `master_orchestrator.md` and the relevant `agents/NN_*.md` before modelling anything. The constraints below are copied from the orchestrator, so change both together.
 
 `schemas/west_bay_buildings.json` lists all 85 buildings in the bundled map, each with its footprint, height, position and the brief that owns it. It was generated from `data/doha.json`, so it goes stale if the map changes. Its positions are local metres east and north of the plan's origin, not UTM.
 
-`schemas/districts.json` gives each district's bounding box, origin and offset from Burj Doha. The other ten registers are in `schemas/districts/`, each in local metres from its own origin. They came from OpenStreetMap, and most of their heights are estimates (`"height_source": "estimate"`).
+`schemas/districts.json` gives each district's bounding box, origin and offset from Burj Doha. The other registers are in `schemas/districts/`, each in local metres from its own origin. They came from OpenStreetMap, and most of their heights are estimates (`"height_source": "estimate"`).
 
 ### What is built
 
-All eleven districts have a first pass and are rideable. West Walk has no modelled landmarks yet: nothing reliable describes their shapes. `scripts/build_west_bay.py` builds it from the map and register, in a Blender scene called `WestBay` that it clears and rebuilds each time, so change the script rather than editing that scene by hand. To rebuild and export `blender/west_bay.blend` and `models/west_bay.glb`:
+All twelve districts have a first pass and are rideable. West Walk has no modelled landmarks yet: nothing reliable describes their shapes. `scripts/build_west_bay.py` builds it from the map and register, in a Blender scene called `WestBay` that it clears and rebuilds each time, so change the script rather than editing that scene by hand. To rebuild and export `blender/west_bay.blend` and `models/west_bay.glb`:
 
 ```bash
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P scripts/export_west_bay.py
@@ -82,7 +92,8 @@ All eleven districts have a first pass and are rideable. West Walk has no modell
 - `scripts/build_aspire.py` builds the `Aspire` scene: The Torch, Khalifa Stadium, the Aspire Dome, three minarets and the arches of the two lake bridges.
 - `scripts/build_katara.py` builds the `Katara` scene: the amphitheatre, both mosques, the pigeon towers, the gift-box children's mall and the beach lighthouse.
 - `scripts/build_old_doha_port.py` builds the `OldDohaPort` scene: the cruise terminal, the fish market, a generic cruise ship and dhows. `scripts/build_plain_district.py` builds `WestWalk` from its map alone.
-- `scripts/build_qatar_airways.py` builds the `QatarAirways` scene. Its landmark is Tower 3, known as the Eye of Qatar (2015, E2 Architects), modelled from published photographs. No dimensions are published: its heights are scaled from the photos and its back is a guess.
+- `scripts/build_museums.py` builds the `Museums` scene: the Museum of Islamic Art and the National Museum. Tier sizes and the single discs are estimates. With the mapped trees and streets the Blender scene is about 39,000 triangles, over the plan's 28,000; the game only uses the two models (7,212).
+- `scripts/build_qatar_airways.py` builds the `QatarAirways` scene. Its landmark is Tower 3, known as the Eye of Qatar (2015, E2 Architects), modelled from published photographs. No dimensions are published: its heights are scaled from the photos. Its back repeats the front at the user's request; no photo shows it.
 - Render in background Blender. Rendering through the MCP connection timed out.
 
 ### Global constraints
@@ -113,19 +124,20 @@ All eleven districts have a first pass and are rideable. West Walk has no modell
 | 15 airport | Terminal, concourses, control tower, airfield | whole district |
 | 16 Aspire | The Torch, Khalifa Stadium, Aspire Park | whole district |
 | 17 Katara | Katara Cultural Village and beach | whole district |
-| 18 Qatar Airways | Tower 3 (the "Eye Tower"), Tower 2, Airport Road | whole district |
+| 18 Qatar Airways | Tower 3 (the Eye of Qatar), Tower 2, Airport Road | whole district |
 | 19 Old Doha Port | Mina District, cruise terminal, fish market | whole district |
 | 20 West Walk | Al Waab boulevard | whole district |
 | 21 Gewan Island | Crystal Residence and walkway, villas | whole district |
+| 22 Museums | Museum of Islamic Art, National Museum, Corniche | whole district |
 
-Briefs 12 to 21 each split the 28,000 for their own district. In West Bay, the four building briefs (01, 08, 10, 11) may use 16,000 triangles between them, leaving 12,000 for the rest. Limits for vehicles, people and wildlife are per asset, so keep a running total. Merge the static buildings into one mesh on the shared atlas to stay within 15 draw calls.
+Briefs 12 to 22 each split the 28,000 for their own district. In West Bay, the four building briefs (01, 08, 10, 11) may use 16,000 triangles between them, leaving 12,000 for the rest. Limits for vehicles, people and wildlife are per asset, so keep a running total. Merge the static buildings into one mesh on the shared atlas to stay within 15 draw calls.
 
 ### Bringing assets into the game
 
 - **Position (West Bay):** the plan's origin is at about **x = -70.4, z = +387.0** in game space with the bundled map. So a register position (east, north) becomes x = east - 70.4, z = 387.0 - north. For any other map, use the projection in `parseCity`. Blender's Z-up, Y-north becomes the game's axes through the standard glTF Y-up export.
 - **Height:** the game's ground and sea are both at y = 0. Game exports are therefore built with `LAND = 0`, not the 2.5 m of the Blender scene.
 - **Adding a district:** save its map as `data/<slug>.json` (Overpass `out geom`, with a `bbox`), export its landmark models, then add both to `BUNDLED` in `js/landmarks.js` under the same name as in `DISTRICTS` (`geo.js`). The menu then offers "Ride here". `looks` there gives an area its own walls and roofs (`mud`, `pale`, `riviera`, `venice`, all in `design()` in `city-buildings.js`), `raise` corrects placeholder heights, and `names` names landmarks the map leaves unnamed. For a coast with islands, put a ready-made sea in the map as one `natural=water` multipolygon tagged `derived`, with the islands as inner rings: the sea that `geo.js` works out from coastlines floods islands. Piers go in as footways 2.4 m wide, or the sea would cover them.
-- **Loading:** `js/landmarks.js` loads the model files whose home lies inside the map, and adds them to the game's own facade buffers, so they get its lit windows and cost no extra draw calls. Rebuild them with `scripts/export_game_landmarks.py`, run like `export_west_bay.py`; add ` -- msheireb`, ` -- pearl`, ` -- lusail`, ` -- airport`, ` -- aspire`, ` -- katara`, ` -- old-doha-port` or ` -- qatar-airways` for those districts. They are uncompressed, so no Draco decoder is needed. If one fails to load, the game extrudes those buildings as before.
+- **Loading:** `js/landmarks.js` loads the model files whose home lies inside the map, and adds them to the game's own facade buffers, so they get its lit windows and cost no extra draw calls. Rebuild them with `scripts/export_game_landmarks.py`, run like `export_west_bay.py`; add ` -- msheireb`, ` -- pearl`, ` -- lusail`, ` -- airport`, ` -- aspire`, ` -- katara`, ` -- old-doha-port` ` -- qatar-airways` or ` -- museums` for those districts. They are uncompressed, so no Draco decoder is needed. If one fails to load, the game extrudes those buildings as before.
 - **Why only landmarks:** the other towers in `models/west_bay.glb` are plain extrusions of the same outlines, and the game's facade shader draws those better. Give a tower its own shape in `build_west_bay.py` first, then add it to `LOOK` in the export script.
 - **Duplicates:** the game already extrudes OSM buildings, including every building in the register. Hide the extruded version when adding a model, but keep its collision footprint. Traffic, pedestrians, palms and a sea wall exist too.
 - **Other districts:** every district in the plan is bundled. `DISTRICTS` in `geo.js` also lists Education City, which loads live. Never place one district's models inside another's map.

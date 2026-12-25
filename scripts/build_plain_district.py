@@ -13,7 +13,8 @@ exec(compile(open(A['__file__']).read(), A['__file__'], 'exec'), A)
 S, Mesh, block, spire, circle, middle, edges, roofed = (A[k] for k in ('S', 'Mesh', 'block', 'spire', 'circle', 'middle', 'edges', 'roofed'))
 # name: (scene, prefix, longitude and latitude of the origin, camera, what it looks at)
 PLACES = {'west-walk': ('WestWalk', 'WW_', 51.469788, 25.251144, (330, -330, 170), (20, 10, 0)), 'qatar-airways': ('QatarAirways', 'QA_', 51.552681, 25.26722, (230, -240, 110), (30, 0, 10)),
-          'old-doha-port': ('OldDohaPort', 'DP_', 51.551724, 25.302055, (120, -330, 170), (300, 120, 0))}
+          'old-doha-port': ('OldDohaPort', 'DP_', 51.551724, 25.302055, (120, -330, 170), (300, 120, 0)),
+          'museums': ('Museums', 'MU_', 51.5392, 25.2953, (-150, -190, 70), (0, 10, 12))}
 HEIGHTS = {**{f'way/{i}': 20 for i in (1047374243, 1046525391, 1169316840, 1046542068, 1169316841, 1169316846, 1169316845, 1169316842, 1169316843, 1169316844)}}   # West Walk's main blocks: an estimate
 
 

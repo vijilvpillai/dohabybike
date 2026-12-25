@@ -46,7 +46,7 @@ export function createVehicle(kind = 'bicycle', outfit) {
   pose(0, true);
   return {
     set ownView(v) { if (v !== own) mesh.ownView?.(v); own = v; },
-    kind, spec, object: mesh.object, state: physics.state, setLights: mesh.setLights, dispose: mesh.dispose,
+    kind, spec, object: mesh.object, state: physics.state, setLights: mesh.setLights, dispose: mesh.dispose, eye: mesh.eye, get cabin() { return mesh.cabin; }, get inside() { return own; },
     reset(x, z, heading) { physics.reset(x, z, heading); pose(0, true); },
     step(dt, input, world) {
       physics.step(dt, input, world);

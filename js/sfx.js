@@ -38,6 +38,7 @@ export function createSfx(mixer) {
       for (let i = 0; i < stars; i++) { note(988, .07, .09, i * .15, 'square'); note(1319, .28, .06, i * .15 + .06, 'square'); }
       if (stars >= 5) run([1047, 1319, 1568, 2093], .07, .5, .09, 'triangle');
     },
+    camera: () => { puff(5200, 1800, .05, .3); puff(3800, 1200, .07, .25, .09); note(2400, .12, .05, .02, 'triangle', 700); },
     tick: () => note(1200, .05, .09, 0, 'square'),
     late: () => { note(233, .22, .09, 0, 'sawtooth'); note(196, .35, .09, .2, 'sawtooth'); },
     cancel: () => run([392, 330, 262, 196], .16, .32, .1, 'triangle'),

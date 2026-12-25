@@ -19,7 +19,8 @@ The districts are up to 20 km apart, so each is a separate scene and only one is
 | Hamad International Airport | 15 | Main Terminal Building | 8572, -6214 |
 | Aspire Zone and Aspire Park | 16 | The Torch | -8408, -6079 |
 | Katara Cultural Village | 17 | Katara Amphitheatre | -187, 4719 |
-| Qatar Airways Towers (Airport Road) | 18 | Qatar Airways Tower 3, the "Eye Tower" | 2453, -5560 |
+| Qatar Airways Towers (Airport Road) | 18 | Qatar Airways Tower 3, the Eye of Qatar | 2453, -5560 |
+| Museums and the Corniche | 22 | Museum of Islamic Art | 1097, -2455 |
 | Old Doha Port and Mina District | 19 | Chabrat Al Mina | 2357, -1708 |
 | West Walk | 20 | West Walk hotel | -5888, -7337 |
 | Gewan Island | 21 | Crystal 3 | 906, 6640 |

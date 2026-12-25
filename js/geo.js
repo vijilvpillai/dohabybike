@@ -227,7 +227,8 @@ export function parseCity(json) {
   if (!features.some(f => f.properties?.derived)) for (const ring of seaRings(joinLines(coast), bounds)) areas.push({ kind: 'water', ring, holes: [], sea: true });
   if (!roads.length) throw new Error('No streets (highway=…) found in this file.');
 
-  return { origin, bounds, roads, buildings, trees, areas, spawn: pickSpawn(roads, buildings, bounds) };
+  const overpasses = liftFootbridges(roads);
+  return { origin, bounds, roads, overpasses, buildings, trees, areas, spawn: pickSpawn(roads, buildings, bounds) };
 }
 
 // Start on a long named road close to the middle, facing along it.
@@ -246,20 +247,32 @@ function pickSpawn(roads, buildings, b) {
   return best || { x: cx, z: cz, heading: 0 };
 }
 
+/** Takes the footbridges that cross a road out of `roads`: they hang over the traffic instead of being painted across it. */
+function liftFootbridges(roads) {
+  const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), cross = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  const over = roads.filter(r => {
+    if (!r.bridge || !r.foot || r.tunnel || r.kind === 'steps') return false;
+    let L = 0; for (let i = 1; i < r.pts.length; i++) L += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
+    return L > 15 && L < 400 && roads.some(q => !q.foot && !q.tunnel && !q.bridge && q.pts.some((d, k) => k && r.pts.some((b, i) => i && cross(r.pts[i - 1], b, q.pts[k - 1], d))));
+  });
+  for (const r of over) roads.splice(roads.indexOf(r), 1);
+  return over;
+}
+
 // ---------- live queries, for when the page runs on a host that may call Overpass ----------
 export const DISTRICTS = {
   'West Bay': [25.3160, 51.5240, 25.3260, 51.5340],
   'Souq Waqif and Msheireb': [25.2840, 51.5240, 25.2910, 51.5370],
-  'Museum of Islamic Art Park': [25.2900, 51.5360, 25.2990, 51.5480],
+  'Museums and the Corniche': [25.2838, 51.5330, 25.2992, 51.5525],
   'Katara Cultural Village': [25.3535, 51.5190, 25.3645, 51.5315],
   'The Pearl and Gewan Island': [25.3610, 51.5350, 25.3860, 51.5635],
   'Hamad International Airport': [25.2490, 51.5890, 25.2965, 51.6275],
-  'Lusail': [25.3850, 51.4885, 25.4225, 51.5330],
+  'Lusail': [25.3806, 51.4885, 25.4225, 51.5330],
   'Old Doha Port and Mina District': [25.2955, 51.5440, 25.3070, 51.5610],
   'West Walk': [25.2475, 51.4640, 25.2555, 51.4760],
   'Qatar Airways Towers': [25.2635, 51.5480, 25.2705, 51.5580],
   'Education City': [25.3090, 51.4300, 25.3210, 51.4450],
-  'Aspire Zone and Aspire Park': [25.2535, 51.4315, 25.2700, 51.4530],
+  'Aspire Zone and Aspire Park': [25.2535, 51.4282, 25.2700, 51.4530],
 };
 
 export function overpassQuery([s, w, n, e]) {

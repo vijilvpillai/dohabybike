@@ -13,6 +13,9 @@ import { BUNDLED, loadLandmarks, mooredBoats, mooring, placeLandmarks } from './
 import { createSea, hasSea } from './sea.js';
 import { buildDunes } from './dunes.js';
 import { DRIVE_MODES } from './car-physics.js';
+import { ATTRACTIONS } from './attractions.js';
+import { prepareExtras } from './city-extras.js';
+import { createWatch } from './signals.js';
 import { createVehicle, VEHICLES } from './bike.js';
 import { OUTFITS } from './outfits.js';
 import * as jobs from './jobs.js';
@@ -63,8 +66,20 @@ if (!touch) {
   composer.addPass(grade);
   film = { composer, bloom, clean, grade, on: true };
 }
+// The picture in the car's mirrors: the road behind, drawn small and at a third of the frame rate, on computers only.
+const behind = touch ? null : { on: true, n: 0, cam: new THREE.PerspectiveCamera(32, 3, .1, 700), target: new THREE.WebGLRenderTarget(576, 192, { type: THREE.HalfFloatType }), given: null };
+function drawMirrors() {
+  const cabin = bike.inside && bike.cabin; if (!behind || !cabin) return;
+  if (behind.given !== cabin) { cabin.mirrors(behind.on ? behind.target.texture : null); behind.given = cabin; }
+  if (!behind.on || behind.n++ % 3) return;
+  const s = bike.state, dx = Math.sin(s.heading), dz = -Math.cos(s.heading), c = behind.cam;
+  c.position.set(s.x - dx * 2.5, bike.object.position.y + 1.3, s.z - dz * 2.5); c.up.set(0, 1, 0); c.lookAt(s.x - dx * 30, bike.object.position.y + .7 - (built.hilly ? tilt.climb * 27 : 0), s.z - dz * 30);
+  const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(behind.target); renderer.clear(); renderer.render(scene, c); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto;
+}
 function draw() {
   if (film?.on) { film.grade.uniforms.time.value = (film.grade.uniforms.time.value + .017) % 10; film.composer.render(); } else renderer.render(scene, camera);
+  if (evidence) takePhoto();
+  drawMirrors();   // after the main picture, which prepares the shadows that this one shares
 }
 
 let night = 0, nightGoal = 0;
@@ -85,7 +100,7 @@ function populate() {
   for (const o of [traffic, people]) if (o) { scene.remove(o.group); o.dispose(); }
   traffic = people = null;
   if (!life || city.wild) return;
-  const opts = { quality: touch ? 'low' : 'high', surfaceAt: built.surfaceAt, resolve: built.resolve, heightAt: built.heightAt }, here = built;
+  const opts = { quality: touch ? 'low' : 'high', surfaceAt: built.surfaceAt, resolve: built.resolve, heightAt: built.heightAt, signals: built.signals, signalTime: built.signalTime }, here = built;
   traffic = life.createTraffic(city, opts); scene.add(traffic.group); traffic.setTime(night);
   const crowd = () => { if (built !== here) return; people = life.createPeople(city, opts); scene.add(people.group); people.setTime(night); };
   if (location.hash.includes('test')) crowd(); else setTimeout(crowd, 60);   // a separate frame, so that nothing stutters
@@ -94,7 +109,7 @@ function populate() {
 function setCity(json) {
   if (typeof json === 'string') json = JSON.parse(json);
   const quality = touch ? 'low' : 'high', desert = json.dunes ? buildDunes(json, { quality }) : null;
-  const next = desert ? desert.city : placeLandmarks(parseCity(json));              // throws before anything is replaced
+  const next = desert ? desert.city : placeLandmarks(prepareExtras(parseCity(json)));              // throws before anything is replaced
   const nextBuilt = desert || buildCity(next, { quality });
   if (built) { scene.remove(built.group); built.dispose(); }
   city = next; built = nextBuilt;
@@ -118,6 +133,7 @@ function setCity(json) {
   setCar();
   if (city.wild && !isCar() && !isBoat() && kind !== 'motorbike') choose('car', outfit);
   signText();
+  watch = built.signals?.length ? createWatch(built.signals.filter(s => s.camera), built.signalTime) : null;
   drawBaseMap(); makeGoals(); makeStreets(); respawn(home()); populate(); applyTime(night);
   if (city.wild) { $('#about').textContent = 'The shoreline and the extent of the dunes are from OpenStreetMap. The shapes and heights of the dunes, and the camp, are made up, because there is no height data.'; return; }
   const n = (v, w) => `${v.toLocaleString('en')} ${w}${v === 1 ? '' : 's'}`;
@@ -131,7 +147,7 @@ const isBoat = (k = kind) => !!VEHICLES[k]?.boat;
 let sea, lastWet = null, seaGoals = null;   // the sea is worked out the first time a boat is chosen
 const theSea = () => sea === undefined ? (sea = createSea(city, built.surfaceAt, mooredBoats(city), city.moor || mooring(city))) : sea;
 function harbour() { const m = city.moor || mooring(city), s = bike.state; return m ? theSea()?.spot(m.x, m.z, m.heading) : theSea()?.spot(s.x, s.z); }
-const signText = () => { $('#plate em').firstChild.textContent = isBoat() ? 'Go ashore ' : city.wild ? 'Choose a place ' : 'Change street '; };
+const signText = () => { $('#plate em').firstChild.textContent = isBoat() ? 'Go ashore ' : city.wild ? 'Choose a place ' : 'Streets and sights '; };
 const home = () => isBoat() ? harbour() || city.spawn : city.spawn;
 
 // Swap vehicle or outfit on the spot. Boats start from the water, and land vehicles from the last street.
@@ -185,7 +201,7 @@ function showDash(s) {
 }
 
 function respawn(p = city.spawn) {
-  bike.reset(p.x, p.z, p.heading); wet = 0; look = 0;
+  bike.reset(p.x, p.z, p.heading); wet = 0; look = lookUp = 0; watch?.reset();
   if (isBoat()) lastWet = { ...p }; else lastDry = { ...p };
   const back = isBoat() ? 18 : 5;
   camYaw = p.heading; camPos.set(p.x - Math.sin(p.heading) * back, back * .48, p.z + Math.cos(p.heading) * back);
@@ -282,10 +298,35 @@ function nextGoal() {
 const picker = createPicker({
   map: () => ({ image: base, scale: mapScale, x: city.bounds.minX - mapPad, z: city.bounds.minZ - mapPad }),
   me: () => bike.state,
-  go(s) { if (isBoat()) choose('bicycle', outfit); respawn(s.start); sfx('travel'); streak = 0; jumped(); $('#view').focus(); },
+  sights: () => ATTRACTIONS.map(a => ({ ...a, ...spotOf(a) })),
+  go(s) { if (s.sight) { goSee(s); return; } if (isBoat()) choose('bicycle', outfit); respawn(s.start); sfx('travel'); streak = 0; jumped(); $('#view').focus(); },
 });
 const makeStreets = () => picker.fill(listStreets(city, arabic, (x, z) => !built.resolve(x, z, 1)));
-function openStreets() { if (city.wild) { if (isBoat()) choose('car', outfit); else openMenu(); return; } release(); picker.open(surf?.road); }
+// ---------- attractions: the same search finds them in every district ----------
+function spotOf(a) { // where it lies on the present map, if it does
+  const o = city.origin, b = city.bounds, x = (a.lon - o.lon) * 111320 * Math.cos(o.lat * Math.PI / 180), z = -(a.lat - o.lat) * 110574, m = a.place === placeNow ? 400 : 0, here = x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m;   // a sight may stand just past the edge of its own map
+  return { sight: true, here, x, z, lines: [], box: here ? [x - 160, z - 160, x + 160, z + 160] : null, start: here ? { x, z, heading: 0 } : null };
+}
+async function goSee(a) {
+  if (!spotOf(a).here) {
+    toast(`Travelling to ${a.place}…`, 15000); await visit(a.place, document.createElement('small'));
+    if (!spotOf(a).here) { toast('That place could not be loaded. Check your connection and try again.', 4500); return; }
+  }
+  if (isBoat()) choose(city.wild ? 'car' : 'bicycle', outfit);
+  const { x, z } = spotOf(a), g = a.goal && goals.find(q => q.name === a.goal); let best = g || null, d = 1e9;
+  const tower = city.buildings.filter(b => b.height > 60 && b.ring.some(p => Math.hypot(p[0] - x, p[1] - z) < 60)).sort((p, q) => q.height - p.height)[0];
+  const off = tower ? 25 + tower.height * .4 : 25;                              // a tall tower is seen better from farther away
+  if (!g) for (const r of city.roads) if (!r.tunnel && r.kind !== 'steps' && !/runway|taxiway/.test(r.kind)) for (let i = 1; i < r.pts.length; i++) {
+    const [ax, az] = r.pts[i - 1], dx = r.pts[i][0] - ax, dz = r.pts[i][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), px = ax + dx * t, pz = az + dz * t, b = city.bounds;
+    const e = Math.abs(Math.hypot(px - x, pz - z) - off) + (r.foot ? isCar() ? 90 : 25 : 0) + (r.width < 3 ? 15 : 0);       // near, on a street if there is one, but not under its walls
+    if (e < d && px > b.minX && px < b.maxX && pz > b.minZ && pz < b.maxZ && !built.resolve(px, pz, isCar() ? 2.4 : 1.2) && built.surfaceAt(px, pz).type !== 'water') { d = e; best = { x: px, z: pz }; }
+  }
+  if (!best) best = { x: city.spawn.x, z: city.spawn.z };
+  respawn({ x: best.x, z: best.z, heading: Math.atan2(x - best.x, -(z - best.z)) }); sfx('travel'); streak = 0; jumped(); toast(a.name); $('#view').focus();
+  // Look up at it, so that its top is in the picture.
+  if (tower) { lookUp = clamp(Math.atan(tower.height / Math.max(20, Math.hypot(x - best.x, z - best.z))) - .27, 0, bike.inside && bike.eye ? .5 : 1.05); looked = -4; }
+}
+function openStreets() { release(); picker.open(surf?.road); }
 $('#street').addEventListener('click', openStreets);
 
 // ---------- input ----------
@@ -300,6 +341,9 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') { hop = true; if (kind === 'bicycle') sfx('hop'); }
   if (e.code === 'KeyX') setSound(!wantSound);
   if (e.code === 'KeyC') nextCamera();
+  if (e.code === 'KeyH') setBird(!isBird());
+  if (isBird() && /^(Equal|NumpadAdd)$/.test(e.code)) zoomBy(.8);
+  if (isBird() && /^(Minus|NumpadSubtract)$/.test(e.code)) zoomBy(1.25);
   if (e.code === 'KeyT') toggleTime();
   if (e.code === 'KeyR') respawn(isBoat() ? lastWet : lastDry);
   if (e.code === 'KeyN') { sfx('tap'); nextGoal(); }
@@ -318,10 +362,29 @@ const release = () => { keys.clear(); Object.assign(pad, { steer: 0, go: false, 
 addEventListener('blur', release);
 $('#view').addEventListener('pointerdown', () => $('#view').focus());
 // Drag the view to look around; it swings back once you are under way again.
-let look = 0, dragging = null, looked = 0;
-$('#view').addEventListener('pointerdown', e => { dragging = { id: e.pointerId, x: e.clientX }; $('#view').setPointerCapture(e.pointerId); });
-$('#view').addEventListener('pointermove', e => { if (dragging?.id !== e.pointerId) return; look = wrap(look - (e.clientX - dragging.x) * 4 / Math.max(innerWidth, 600)); dragging.x = e.clientX; looked = 0; });
-for (const ev of ['pointerup', 'pointercancel']) $('#view').addEventListener(ev, () => { dragging = null; });
+let look = 0, lookUp = 0, dragging = null, looked = 0;
+$('#view').addEventListener('pointerdown', e => { dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; $('#view').setPointerCapture(e.pointerId); });
+$('#view').addEventListener('pointermove', e => { if (dragging?.id !== e.pointerId) return; look = wrap(look - (e.clientX - dragging.x) * 4 / Math.max(innerWidth, 600)); if (bike.inside && bike.eye) look = clamp(look, -2.3, 2.3);
+  const dy = (e.clientY - dragging.y) / Math.max(innerHeight, 500); if (fingers.size < 2) { if (isBird()) tiltBack = clamp((tiltBack ?? slant) - dy * 3.2, .05, 2.4); else lookUp = clamp(lookUp - dy * 2.6, bike.inside && bike.eye ? -.75 : -.35, bike.inside && bike.eye ? .8 : 1.35); }
+  dragging.moved += Math.abs(e.clientX - dragging.x) + Math.abs(e.clientY - dragging.y); dragging.x = e.clientX; dragging.y = e.clientY; looked = 0; });
+for (const ev of ['pointerup', 'pointercancel']) $('#view').addEventListener(ev, e => { if (ev === 'pointerup' && dragging?.moved < 8) touchScreen(e); dragging = null; });
+// Zoom of the bird's-eye view: wheel, two fingers, or + and -.
+$('#view').addEventListener('wheel', e => { if (isBird()) { e.preventDefault(); zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * .0016)); } }, { passive: false });
+const fingers = new Map(); let spread = 0;
+$('#view').addEventListener('pointerdown', e => { fingers.set(e.pointerId, [e.clientX, e.clientY]); spread = 0; });
+$('#view').addEventListener('pointermove', e => {
+  if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size !== 2 || !isBird()) return;
+  const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (spread && d) zoomBy(spread / d); spread = d;
+});
+for (const ev of ['pointerup', 'pointercancel']) $('#view').addEventListener(ev, e => { fingers.delete(e.pointerId); spread = 0; });
+// A tap on the car's centre screen works its buttons.
+const ray = new THREE.Raycaster();
+function touchScreen(e) {
+  if (!bike.inside || !bike.cabin) return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const at = ray.intersectObject(bike.cabin.screen)[0], what = at && bike.cabin.hit(at.uv); if (!what) return;
+  sfx('tap'); if (what === 'mode') nextMode(); else if (what === 'regen') nextRegen(); else nextGoal();
+}
 
 const padEl = $('#pad');
 const knob = v => { padEl.firstElementChild.style.transform = `translateX(${v * 48}px)`; padEl.ariaValueNow = v.toFixed(1); };
@@ -354,7 +417,18 @@ function readInput() {
 
 // ---------- camera ----------
 // 0 behind the handlebars, 1 following, 2 from above.
-const CAMS = [{ back: .36, up: 1.6, look: .2, ahead: 7, own: true }, { back: 4.6, up: 2, look: 1.2, ahead: 5 }, { back: 24, up: 19, look: 0, ahead: 9 }];
+const CAMS = [{ back: .36, up: 1.6, look: .2, ahead: 7, own: true }, { back: 4.6, up: 2, look: 1.2, ahead: 5 }, { back: 24, up: 19, look: 0, ahead: 9 }, { bird: true }];
+// The fourth looks down from high up: `zoom` metres above the ground, or above the tallest tower close by, whose top it
+// must clear. `tiltBack` is how far it leans back, set by dragging: metres back for each metre up, or null to decide itself.
+let zoom = 150, summit = 0, summitTo = 0, tiltBack = null;
+const isBird = () => camI === 3, zoomBy = k => { zoom = clamp(zoom * k, 45, 480); looked = 0; };
+const CAM_NAMES = ['', 'Following', 'From above'];
+const marker = new THREE.Group(); { // a ring and an arrow on the vehicle, drawn over everything, so that it is never lost among the roofs
+  const arrow = new THREE.Shape([[0, 9.4], [2.9, 5.4], [0, 6.3], [-2.9, 5.4]].map(p => new THREE.Vector2(...p))), flat = (g, color, order) => { const m = new THREE.Mesh(g.rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, fog: false, toneMapped: false })); m.renderOrder = order; marker.add(m); };
+  flat(new THREE.RingGeometry(3.7, 5.2, 48), 0xffffff, 90); flat(new THREE.RingGeometry(4, 4.9, 48), 0x0b57a4, 91);
+  flat(new THREE.ShapeGeometry(arrow).scale(1.22, 1.1, 1).translate(0, -.75, 0), 0xffffff, 90); flat(new THREE.ShapeGeometry(arrow), 0x0b57a4, 91);
+  marker.visible = false; scene.add(marker);
+}
 // Four wheels or two?
 const isCar = () => kind === 'car';
 const OWN_CAMS = { motorbike: { 0: { back: .3, up: 1.5, look: .35, ahead: 8, own: true } }, car: { 0: { back: -1.35, up: 1.36, look: 1.05, ahead: 14, own: true }, 1: { back: 7.4, up: 2.7, look: 1.2, ahead: 6 } } };
@@ -374,11 +448,56 @@ function layOnSlope(dt) {
 }
 const UP = new THREE.Vector3(0, 1, 0);
 const camPos = new THREE.Vector3(), camAim = new THREE.Vector3();
-function nextCamera() { camI = (camI + 1) % CAMS.length; }
+let camBefore = 1;   // where the bird's-eye button returns to
+function setBird(on) {
+  if (on === isBird()) return;
+  if (on) { camBefore = camI; camI = 3; toast(`Bird's-eye view. ${touch ? 'Pinch' : 'Scroll'} to zoom, drag to turn and tilt.`, 3500); } else camI = camBefore;
+  $('#bird').ariaPressed = on;
+}
+function nextCamera() { // the views near the vehicle; from the air, back to the one before
+  if (isBird()) setBird(false); else camI = (camI + 1) % 3;
+  toast(CAM_NAMES[camI] || (isCar() ? "Driver's seat" : isBoat() ? 'At the helm' : "Rider's view"), 1500);
+}
+// Whether a building stands between the vehicle and a camera that leans back by `slope` metres for each metre of height.
+function towerInTheWay(x, z, dx, dz, slope) {
+  for (const b of city.buildings) {
+    const p = b.ring[0], reach = b.height * slope; if (b.height < 9 || Math.hypot(p[0] - x, p[1] - z) > reach + 160) continue;
+    for (let d = 4; d < reach; d += 5) { const px = x + dx * d, pz = z + dz * d; let hit = false; for (let r = b.ring, i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > pz) !== (r[j][1] > pz) && px < (r[j][0] - r[i][0]) * (pz - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) hit = !hit; if (hit) return true; }
+  }
+  return false;
+}
+let slant = .55, slantTo = .55;
+function birdCamera(dt) {
+  const s = bike.state, yaw = camYaw + look, dx = -Math.sin(yaw), dz = Math.cos(yaw), y = (s.y || 0) + lift;
+  if (frame % 30 === 0 || !marker.visible) { summitTo = 0; for (const b of city.buildings) if (b.height > 60 && b.height > summitTo && Math.hypot(b.ring[0][0] - s.x, b.ring[0][1] - s.z) < 320) summitTo = b.height; }
+  summit += (summitTo - summit) * (1 - Math.exp(-dt * 1.6)); const up = zoom + summit * .92, k = up / 150;
+  if (tiltBack !== null) slantTo = tiltBack; else if (frame % 12 === 0) slantTo = [.55, .3, .08].find(q => q < .1 || !towerInTheWay(s.x, s.z, dx, dz, q));   // straight down among towers
+  slant += (slantTo - slant) * (1 - Math.exp(-dt * (tiltBack === null ? 2.2 : 7)));
+  camPos.lerp(new THREE.Vector3(s.x + dx * up * slant, y + up, s.z + dz * up * slant), 1 - Math.exp(-dt * 6)); shake = 0;
+  camera.position.copy(camPos); camera.up.set(0, 1, 0); camera.lookAt(camAim.set(s.x - dx * up * .1 * Math.min(1, slant / .55), y + up * .32 * clamp(slant - .7, 0, 1), s.z - dz * up * .1 * Math.min(1, slant / .55)));
+  marker.position.set(s.x, y + .4, s.z); marker.rotation.y = -s.heading; marker.scale.setScalar(Math.max(k, bike.spec.radius * .28));
+  const fov = innerWidth < innerHeight ? 62 : 54; if (Math.abs(camera.fov - fov) > .05) { camera.fov = mix(camera.fov, fov, 1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
+}
+// In the driver's seat the head moves with the body of the car, on its springs and over the dunes.
+const headTurn = new THREE.Euler(0, 0, 0, 'YXZ'), headQ = new THREE.Quaternion();
+function seatCamera(dt) {
+  const s = bike.state, tall = innerWidth < innerHeight; bike.eye.updateWorldMatrix(true, false);
+  camera.position.setFromMatrixPosition(bike.eye.matrixWorld); camera.quaternion.setFromRotationMatrix(bike.eye.matrixWorld);
+  shake = Math.max(0, shake - dt * 1.8); camera.position.y += (Math.random() - .5) * shake * .05;
+  const glance = look ? 0 : clamp(s.steer * 1.1, -.16, .16);                    // the eyes lead into the corner
+  camera.quaternion.multiply(headQ.setFromEuler(headTurn.set((tall ? -.2 : -.13) + lookUp, -look - glance, 0))); camPos.copy(camera.position);
+  const fov = (tall ? 78 : 62) + clamp(Math.abs(s.speed), 0, 30) * .22;
+  if (Math.abs(camera.fov - fov) > .05) { camera.fov = Math.abs(camera.fov - fov) > 12 ? fov : mix(camera.fov, fov, 1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
+}
 function moveCamera(dt) {
-  const s = bike.state, c = bike.spec.cams?.[camI] || OWN_CAMS[kind]?.[camI] || (isCar() && OWN_CAMS.car[camI]) || CAMS[camI], first = !!c.own; bike.ownView = first;
+  const s = bike.state, c = bike.spec.cams?.[camI] || OWN_CAMS[kind]?.[camI] || (isCar() && OWN_CAMS.car[camI]) || CAMS[camI], first = !!c.own; if (bike.inside !== first) lookUp = Math.min(lookUp, .5); bike.ownView = first; document.body.classList.toggle('cabin', first && !!bike.eye && innerWidth > innerHeight);
   camYaw += wrap(s.heading - camYaw) * (first ? 1 : 1 - Math.exp(-dt * 3.6));
-  if (look && !dragging && (looked += dt) > (isBoat() ? 6 : 1.5) && Math.abs(s.speed) > 1) { look *= Math.exp(-dt * 1.5); if (Math.abs(look) < .002) look = 0; }
+  if ((look || lookUp) && !dragging && (looked += dt) > (isBoat() ? 6 : 1.5) && Math.abs(s.speed) > 1) { look *= Math.exp(-dt * 1.5); lookUp *= Math.exp(-dt * 1.5); if (Math.abs(look) < .002) look = 0; if (Math.abs(lookUp) < .002) lookUp = 0; }
+  if (isBird()) { const was = marker.visible; birdCamera(dt); if (!was) { summit = summitTo; marker.visible = true; } }
+  else marker.visible = false;
+  beam.scale.x = beam.scale.z = isBird() ? Math.max(1, (zoom + summit) / 55) : 1;
+  if (isBird()) return;
+  if (first && bike.eye) { seatCamera(dt); return; }
   const yaw = camYaw + look, dx = -Math.sin(yaw), dz = Math.cos(yaw), y = (s.y || 0) + lift, hilly = built.hilly && !isBoat(), follow = first || hilly ? 1 : .5;
   let back = c.back;
   if (camI === 1 && !isBoat()) for (let d = .8; d <= c.back; d += .4) if (built.resolve(s.x + dx * d, s.z + dz * d, .25)) { back = Math.max(.9, d - .4); break; }
@@ -391,7 +510,7 @@ function moveCamera(dt) {
   camera.position.copy(camPos);
   camera.position.x += (Math.random() - .5) * shake * .25; camera.position.y += (Math.random() - .5) * shake * .25;
   camAim.set(s.x - dx * c.ahead, c.look + y * follow + (hilly ? tilt.climb * c.ahead * (first ? 1 : .3) : 0), s.z - dz * c.ahead);
-  camera.up.set(0, 1, 0); camera.lookAt(camAim);
+  camera.up.set(0, 1, 0); camera.lookAt(camAim); if (lookUp) camera.rotateX(lookUp);   // dragged up, to see the tops of the towers
   if (first && !isCar() && !isBoat()) { // the head moves with the bike, but stays more level than it
     camera.position.x += Math.cos(camYaw) * Math.sin(s.lean) * 1.1; camera.position.z += Math.sin(camYaw) * Math.sin(s.lean) * 1.1; camera.position.y -= (1 - Math.cos(s.lean)) * 1.2;
     camera.rotateZ(-s.lean * .55);
@@ -438,6 +557,46 @@ function drawMap() {
   mapC.fillStyle = '#0b57a4'; mapC.fill(); mapC.lineWidth = 3; mapC.strokeStyle = '#fff'; mapC.stroke();
 }
 
+// ---------- red-light cameras and challans (traffic fines) ----------
+// The fine and the points for driving through a red light in Qatar, as reported by The Peninsula in February 2024.
+const FINE = 6000, POINTS = 7;
+let watch = null, evidence = null, slipT = 0, challans = { count: 0, total: 0, points: 0, list: [] };
+try { const c = JSON.parse(localStorage.getItem('doha-challans')); if (c && Number.isFinite(c.count) && Number.isFinite(c.total) && Array.isArray(c.list)) challans = { points: 0, ...c }; } catch { /* a clean record */ }
+const saveChallans = () => { try { localStorage.setItem('doha-challans', JSON.stringify(challans)); } catch { /* kept for this visit only */ } showChallans(); };
+const riyals = n => `QR ${n.toLocaleString('en')}`;
+function caught(signal) {
+  const flash = $('#flash'); flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); sfx('camera');
+  if (kind !== 'car' && kind !== 'motorbike') { toast(`Red light! In a car or on a motorbike that is a ${riyals(FINE)} challan.`, 4500); return; }
+  const now = new Date(), street = surf?.road || 'Doha';
+  challans.count++; challans.total += FINE; challans.points += POINTS;
+  challans.list.unshift({ street, vehicle: bike.spec.name, at: now.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), fine: FINE }); challans.list.length = Math.min(20, challans.list.length); saveChallans();
+  evidence = signal;
+  $('#challan [data-f=street]').textContent = street; $('#challan [data-f=time]').textContent = challans.list[0].at; $('#challan [data-f=vehicle]').textContent = bike.spec.name; $('#challan [data-f=fine]').textContent = riyals(FINE); $('#challan [data-f=points]').textContent = `${POINTS} points`;
+  $('#challan [data-f=total]').textContent = challans.count > 1 ? `${challans.count} challans so far, ${riyals(challans.total)} in all` : 'Your first challan. Stop behind the line on red.';
+  $('#challan').hidden = false; clearTimeout(slipT); slipT = setTimeout(() => $('#challan').hidden = true, 11000);
+}
+/** The picture on the slip: the scene from the camera on its pole, drawn once, small, with its flash. */
+function takePhoto() {
+  const [cx, cz] = evidence.camera, s = bike.state, W = 336, H = 190, own = bike.inside, o = bike.object, at = o.position.clone(), turn = o.quaternion.clone(), hold = [marker.visible, beam.visible]; evidence = null;
+  const outside = v => { bike.ownView = v; bike.step(0, input, world); o.position.copy(at); o.quaternion.copy(turn); };   // in the driver's seat the outside of the vehicle is hidden
+  if (own) outside(false); marker.visible = beam.visible = false;
+  const d = Math.hypot(s.x - cx, s.z - cz), cam = new THREE.PerspectiveCamera(clamp(1500 / Math.max(d, 14), 22, 62), W / H, .1, 900), t = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType }), px = new Uint16Array(W * H * 4);
+  cam.position.set(cx + (s.x - cx) / Math.max(d, 1) * .75, 3.6, cz + (s.z - cz) / Math.max(d, 1) * .75); cam.lookAt(s.x, 1.1, s.z);   // in front of its own housing
+  const auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(t); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(t, 0, 0, W, H, px); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = auto; t.dispose();
+  if (own) outside(true); [marker.visible, beam.visible] = hold;
+  const c = $('#challan canvas').getContext('2d'), img = c.createImageData(W, H), gain = renderer.toneMappingExposure * (1.7 + night * 1.9);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = ((H - 1 - y) * W + x) * 4, j = (y * W + x) * 4; const q = [0, 1, 2].map(k => THREE.DataUtils.fromHalfFloat(px[i + k])), top = Math.max(...q, 1e-5), f = (1 - Math.exp(-top * gain)) / top; for (let k = 0; k < 3; k++) img.data[j + k] = 255 * Math.min(1, q[k] * f) ** .4545; img.data[j + 3] = 255; }   // by the brightest colour, so that a red lamp stays red
+  c.putImageData(img, 0, 0); c.fillStyle = '#000a'; c.fillRect(0, H - 22, W, 22); c.fillStyle = '#fff'; c.font = '600 12px "Readex Pro",sans-serif'; c.textBaseline = 'middle'; c.fillText(`RED LIGHT  ${challans.list[0]?.at || ''}`, 8, H - 11); c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(W - 14, H - 11, 5, 0, TAU); c.fill();
+}
+function showChallans() {
+  $('#fines summary span').textContent = challans.count ? `Challans: ${challans.count} · ${riyals(challans.total)}` : 'Challans: none';
+  $('#fines ul').innerHTML = ''; for (const f of challans.list) { const li = document.createElement('li'); li.textContent = `${f.at}: red light, ${f.street} (${f.vehicle}), ${riyals(f.fine)}`; $('#fines ul').append(li); }
+  $('#fines p').textContent = challans.count ? `${challans.points} points on your licence. Only in this game: nobody has to pay.` : 'Cameras watch the traffic lights. Stop behind the line on red.'; $('#clearfines').hidden = !challans.count;
+}
+$('#clearfines').addEventListener('click', () => { challans = { count: 0, total: 0, points: 0, list: [] }; saveChallans(); });
+$('#challan button').addEventListener('click', () => { $('#challan').hidden = true; $('#view').focus(); });
+showChallans();
+
 // ---------- HUD ----------
 const SURF = { asphalt: 'Street', path: 'Path', grass: 'On the grass', sand: 'On sand', paving: 'Pavement', water: 'In the water' };
 const plateB = $('#plate b'), plateS = $('#plate span'), speedB = $('#speed b'), stam = $('#speed i'), dist = $('#speed span');
@@ -450,6 +609,7 @@ function hud() {
   put(plateB, isBoat() ? 'On the water' : ar || surf.road || (city.wild && surf.type === 'sand' ? 'Open desert' : SURF[surf.type])); put(plateS, ar ? surf.road : ''); plateS.hidden = !ar;
   put(speedB, String(Math.round(Math.abs(s.speed) * (isBoat() ? 1.944 : 3.6))));
   if (bike.spec.ev) showDash(s);
+  if (bike.inside && bike.cabin && frame % 6 < 2) { const d = goal ? Math.hypot(goal.x - s.x, goal.z - s.z) : 0; bike.cabin.draw({ state: s, map: mapEl, mode: DRIVE_MODES[s.mode].name, regen: drive.regen === 'low' ? 'Low' : 'Standard', goal: goal?.name, far: d > 950 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 5) * 5 + ' m' }); }
   stam.style.transform = `scaleX(${clamp(s.stamina ?? 1, 0, 1)})`;
   put(dist, `${(s.distance / 1000).toFixed(2)} km ${isBoat() ? 'sailed' : 'ridden'}`);
   if (goal) {
@@ -527,8 +687,8 @@ addEventListener('click', e => { if (e.target.closest('button') && !e.target.clo
 
 // ---------- menu ----------
 $('#keys').innerHTML = (touch
-  ? [['Deliver', 'start a shift: collect an order, stop at the light, beat the clock'], ['Vehicle', 'choose a bicycle, scooter, car or boat, and an outfit'], ['Look around', 'drag the view'], ['Street', 'tap the blue sign to change it'], ['Steer', 'left pad'], ['Go', 'hold; double tap and hold to sprint'], ['Brake', 'hold; keep holding to roll back'], ['In the car', 'let go of Go to slow down and stop; tap the car screen for the drive mode and one-pedal strength'], ['Destination', 'tap the arrow to skip to another place or order']]
-  : [['W S', 'go, brake and reverse'], ['1 to 6', 'bicycle, e-scooter, motorbike, car, yacht, dhow'], ['drag', 'look around'], ['O', 'next outfit'], ['J', 'start or end a delivery shift'], ['V', 'choose vehicle and outfit'], ['A D', 'steer'], ['Shift', 'sprint; in the car, full power'], ['F Z', 'car: drive mode, one-pedal strength. Let go of W to slow down and stop'], ['Space', 'skid, or handbrake in the car'], ['E', 'hop, on the bicycle'], ['C', 'camera'], ['T', 'day, sunset, night'], ['G', 'change street'], ['N', 'another destination'], ['X', 'sound on or off'], ['R', 'back on the street'], ['B', 'bell, with sound on'], ['M', 'menu']]
+  ? [['Deliver', 'start a shift: collect an order, stop at the light, beat the clock'], ['Vehicle', 'choose a bicycle, scooter, car or boat, and an outfit'], ['Look around', 'drag the view; drag up to see the tops of the towers'], ['Camera', 'tap for the next view'], ['Bird\'s eye', 'tap to go up or come back; pinch to zoom, drag to tilt'], ['Streets and sights', 'tap the blue sign to search'], ['Steer', 'left pad'], ['Go', 'hold; double tap and hold to sprint'], ['Brake', 'hold; keep holding to roll back'], ['In the car', 'let go of Go to slow down and stop; tap the car screen for the drive mode and one-pedal strength'], ['Destination', 'tap the arrow to skip to another place or order']]
+  : [['W S', 'go, brake and reverse'], ['1 to 6', 'bicycle, e-scooter, motorbike, car, yacht, dhow'], ['drag', 'look around, and up at the towers'], ['O', 'next outfit'], ['J', 'start or end a delivery shift'], ['V', 'choose vehicle and outfit'], ['A D', 'steer'], ['Shift', 'sprint; in the car, full power'], ['F Z', 'car: drive mode, one-pedal strength. Let go of W to slow down and stop'], ['Space', 'skid, or handbrake in the car'], ['E', 'hop, on the bicycle'], ['C', 'camera: own view, following, from above'], ['H', 'bird\'s-eye view on or off'], ['+ −', 'zoom the bird\'s-eye view; the mouse wheel does too'], ['T', 'day, sunset, night'], ['G', 'find a street or an attraction'], ['N', 'another destination'], ['X', 'sound on or off'], ['R', 'back on the street'], ['B', 'bell, with sound on'], ['M', 'menu']]
 ).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
 $('#district').innerHTML = Object.keys(DISTRICTS).map(d => `<option>${d}</option>`).join('');
 const sheet = $('#sheet');
@@ -557,7 +717,7 @@ const click = (id, f) => $(id).addEventListener('click', f);
 // The big buttons at the top of the menu. Each shows its present state and closes the menu, unless there is more to see.
 const TILE = {
   ride: ['Vehicle', '<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M9 7h3M10 9l4 7"/>', () => { sheet.close(); openShed(); }],
-  street: ['Streets', '<path d="M12 21s7-6.500 7-11.500a7 7 0 0 0-14 0C5 14.500 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', () => { sheet.close(); openStreets(); }],
+  street: ['Search', '<path d="M12 21s7-6.500 7-11.500a7 7 0 0 0-14 0C5 14.500 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', () => { sheet.close(); openStreets(); }],
   work: ['Deliver', '<path d="M4 9h16v11H4zM4 9l2-4h12l2 4M12 5v4M9 13h6"/>', () => { sheet.close(); if (city.wild) { toast('No deliveries out here. Aim for the crests instead.'); return; } if (isBoat()) choose('bicycle', outfit); work(!working); }, () => working ? 'End shift' : 'Deliver', () => working],
   boat: ['Boat', '<path d="M3 16h18l-3 5H6zM12 16V3M12 4l7 9h-7M12 7l-5 6h5"/>', () => { choose(isBoat() ? city.wild ? 'car' : 'bicycle' : 'yacht', outfit); sheet.close(); }, () => isBoat() ? 'To land' : 'Boat', () => isBoat()],
   time: ['Time', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/>', () => { toggleTime(); tiles(); }, () => TIMES.find(t => t[0] === nightGoal)?.[1] || 'Time'],
@@ -572,7 +732,7 @@ $('#tiles').addEventListener('click', e => { const b = e.target.closest('[data-t
 
 // Every place that comes with the game, one tap away.
 let placeNow = 'West Bay';
-const SAILS = new Set(['West Bay', 'The Pearl and Gewan Island', 'Lusail', 'Katara Cultural Village', 'Old Doha Port and Mina District', 'Hamad International Airport', 'Inland Sea (Khor Al Adaid)']);
+const SAILS = new Set(['West Bay', 'The Pearl and Gewan Island', 'Lusail', 'Katara Cultural Village', 'Museums and the Corniche', 'Old Doha Port and Mina District', 'Hamad International Airport', 'Inland Sea (Khor Al Adaid)']);
 function places() {
   $('#places').innerHTML = Object.entries(BUNDLED).map(([name, p]) => `<button data-p="${name}"${name === placeNow ? ' aria-current="true"' : ''}><span><b>${name}</b><small>${p.about}</small></span>${SAILS.has(name) ? '<svg class="ico" viewBox="0 0 24 24" role="img" aria-label="Boats"><path d="M3 16h18l-3 5H6zM12 16V3M12 4l7 9h-7"/></svg>' : ''}</button>`).join('');
 }
@@ -589,7 +749,7 @@ async function visit(name, note) {
   } catch (x) { $('#err').textContent = own ? `This place could not be loaded (${x.message}). Check your connection and try again.` : `OpenStreetMap's query server did not answer (${x.message}). Try again in a minute.`; }
   visiting = false; note.textContent = was; for (const b of buttons) b.disabled = false; showLive(); places();
 }
-click('#menu', openMenu); click('#garage', openShed); click('#ride', () => $('#shed').close()); click('#cam', nextCamera); click('#time', () => toggleTime()); click('#goal', nextGoal);
+click('#menu', openMenu); click('#garage', openShed); click('#ride', () => $('#shed').close()); click('#cam', nextCamera); click('#bird', () => setBird(!isBird())); click('#time', () => toggleTime()); click('#goal', nextGoal);
 click('#resume', () => sheet.close()); click('#work', () => work(!working));
 for (const id of ['#mute']) click(id, () => setSound(!wantSound));
 click('#copyq', async e => {
@@ -617,7 +777,7 @@ addEventListener('drop', e => { e.preventDefault(); $('#drop').classList.remove(
 function resize() { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); film?.composer.setPixelRatio(ratio); film?.composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 let last = 0, slow = 0, frame = 0;
-const me = { x: 0, z: 0, speed: 0, heading: 0, radius: .7 };
+const overhead = new THREE.Vector3(), me = { x: 0, z: 0, speed: 0, heading: 0, radius: .7 };
 function update(dt) {
   readInput();
   if (built.hilly) bike.object.rotation.set(0, 0, 0);
@@ -632,6 +792,7 @@ function update(dt) {
   if (isBoat()) { wet = 0; if (frame % 60 === 0) lastWet = { x: s.x, z: s.z, heading: s.heading }; }
   else if (surf.type === 'water') { if (!wet) sfx('splash'); wet += dt; if (wet > 1.2) { toast('That was the water. Back to dry land.'); respawn(lastDry); } }
   else { wet = 0; if ((surf.road || (city.wild && !s.airborne && surf.type === 'sand')) && !s.crashed && frame % 30 === 0) lastDry = { x: s.x, z: s.z, heading: s.heading }; }
+  if (watch && !isBoat() && !s.crashed) { const c = watch.step(dt, s.x, s.z, s.heading, s.speed, isCar() ? 2.2 : .8); if (c) caught(c.signal); }
   runJob(dt);
   if (s.impact > 1.5) shake = Math.max(shake, Math.min(1, s.impact / 8));
   if (night !== nightGoal) { night = nightGoal > night ? Math.min(1, night + dt / 1.6) : Math.max(0, night - dt / 1.6); applyTime(night); }
@@ -643,11 +804,14 @@ function update(dt) {
   bike.object.position.y += lift;
   moveCamera(dt);
   me.x = s.x; me.z = s.z; me.speed = s.speed; me.heading = s.heading; me.radius = isCar() ? 1.6 : isBoat() ? 3 : .7;
-  traffic?.update(dt, me, camera.position); people?.update(dt, me, camera.position);
-  light.follow(camera.position, s.x + Math.sin(camYaw) * 55, s.z - Math.cos(camYaw) * 55, dt);
+  // From high up, what matters is around the vehicle and not around the camera. Beyond 60 m from the rider, traffic and
+  // people are kept on all sides instead of only in front.
+  const around = isBird() ? overhead.set(s.x + Math.sin(camYaw) * 61, 3, s.z - Math.cos(camYaw) * 61) : camera.position, ahead = isBird() ? 0 : 55;
+  traffic?.update(dt, me, around); people?.update(dt, me, around);
+  light.follow(camera.position, s.x + Math.sin(camYaw) * ahead, s.z - Math.cos(camYaw) * ahead, dt);
   const fx = Math.sin(s.heading), fz = -Math.cos(s.heading), nose = isCar() ? 2.4 : isBoat() ? 8 : .7;
   lamp.position.set(s.x + fx * nose, 1 + lift, s.z + fz * nose); lamp.target.position.set(s.x + fx * 12, lift + (built.hilly ? tilt.climb * 12 : 0), s.z + fz * 12);
-  built.update(dt, camera.position);
+  built.update(dt, around);
   sound(dt);
   if (frame++ % 2 === 0) { hud(); drawMap(); }
 }
@@ -658,7 +822,7 @@ function tick(now) {
   draw();
   // Drop resolution, then shadows, on devices that can't keep up.
   if (raw < .2 && document.visibilityState === 'visible') slow = mix(slow, raw, .03);
-  if (frame > 120 && slow > .027) { if (ratio > 1.25) { ratio = Math.max(1.25, ratio - .25); resize(); slow = .018; } else if (film?.on) { film.on = false; slow = .018; } else if (ratio > 1) { ratio = 1; resize(); slow = .018; } else if (sun.castShadow && slow > .034) { sun.castShadow = false; slow = .018; } }
+  if (frame > 120 && slow > .027) { if (behind?.on && bike.inside && bike.eye) { behind.on = false; behind.given = null; slow = .018; } else if (ratio > 1.25) { ratio = Math.max(1.25, ratio - .25); resize(); slow = .018; } else if (film?.on) { film.on = false; slow = .018; } else if (ratio > 1) { ratio = 1; resize(); slow = .018; } else if (sun.castShadow && slow > .034) { sun.castShadow = false; slow = .018; } }
 }
 
 // ---------- start ----------
@@ -687,5 +851,5 @@ async function start(saved) {
   } catch (e) { console.error(e); $('#msg').textContent = 'The map could not be loaded: ' + e.message; $('#pct').hidden = true; }
 }
 // For tests: step the clock by hand (#test stops the loop).
-window.ride = { step: (dt, n = 1) => { for (let i = 0; i < n; i++) update(dt); }, draw, get traffic() { return traffic; }, get people() { return people; }, get built() { return built; }, get bike() { return bike; }, choose, camera, work, picker, get order() { return order; }, get shift() { return shift; }, keys, renderer, respawn, get city() { return city; }, get goals() { return goals; }, setCity, night: t => { night = nightGoal = t; applyTime(t); }, cam: i => { camI = i; }, sharpness: r => { ratio = r; resize(); } };
+window.ride = { step: (dt, n = 1) => { for (let i = 0; i < n; i++) update(dt); }, draw, get traffic() { return traffic; }, get people() { return people; }, get built() { return built; }, get bike() { return bike; }, choose, camera, work, picker, get order() { return order; }, get shift() { return shift; }, keys, renderer, respawn, get city() { return city; }, get goals() { return goals; }, setCity, goSee, ATTRACTIONS, look: (a, b = 0) => { look = a; lookUp = b; }, mirrors: () => behind, night: t => { night = nightGoal = t; applyTime(t); }, cam: i => { setBird(i === 3); if (i < 3) camI = i; }, zoom: (z, t = null) => { zoom = z; tiltBack = t; }, sharpness: r => { ratio = r; resize(); } };
 if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});

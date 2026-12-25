@@ -14,6 +14,7 @@ export const BUNDLED = {
   'West Bay': { about: 'Skyscrapers and the Corniche', moor: [-300, -620, .62], map: 'data/doha.json', models: 'models/landmarks.glb', home: { lat: 25.3175, lon: 51.5283 } },
   'Souq Waqif and Msheireb': { about: 'Old souq, fort and museums', map: 'data/msheireb.json', models: 'models/msheireb-landmarks.glb', home: { lat: 25.286921, lon: 51.527832 },
     looks: [{ look: 'mud', area: [215, 670, -125, 330], from: 0, to: 16 }, { look: 'pale', area: [-350, 215, -335, 200], from: 10, to: 100 }] },
+  'Museums and the Corniche': { about: 'Islamic Art and National Museum', moor: [-230, 120, .8], map: 'data/museums.json', models: 'models/museums-landmarks.glb', home: { lat: 25.2953, lon: 51.5392 } },
   'The Pearl and Gewan Island': { about: 'Marina, canals and islands', moor: [250, 545, -.78], map: 'data/pearl.json', models: 'models/pearl-landmarks.glb', home: { lat: 25.364679, lon: 51.544022 },
     // Crystal Residence: the map has floors for only three of its blocks; published reports say six to seven storeys for all.
     raise: { to: 22, ids: [349, 350, 351, 352, 375, 377, 378, 379, 380, 381, 385].map((n) => 'way/1319896' + n) },

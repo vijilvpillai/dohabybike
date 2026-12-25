@@ -1,5 +1,5 @@
 """Exports the landmarks of a district for the game (read by js/landmarks.js): West Bay to models/landmarks.glb,
-or models/<name>-landmarks.glb with " -- msheireb", " -- pearl", " -- lusail", " -- airport", " -- aspire", " -- katara", " -- old-doha-port" or " -- qatar-airways" at the end of the command.
+or models/<name>-landmarks.glb with " -- msheireb", " -- pearl", " -- lusail", " -- airport", " -- aspire", " -- katara", " -- old-doha-port" " -- qatar-airways" or " -- museums" at the end of the command.
 
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P scripts/export_game_landmarks.py
 
@@ -31,7 +31,7 @@ LOOK = {
 }   # left out: the plaza (the game paves it) and the World Trade Center sphere (its position is not confirmed)
 
 names_from, register, out, prefix = S, 'west_bay_buildings.json', '/models/landmarks.glb', 'WB_'
-more = {'msheireb': 'MS_', 'pearl': 'PQ_', 'lusail': 'LU_', 'airport': 'HA_', 'aspire': 'AS_', 'katara': 'KA_', 'old-doha-port': 'DP_', 'qatar-airways': 'QA_'}
+more = {'msheireb': 'MS_', 'pearl': 'PQ_', 'lusail': 'LU_', 'airport': 'HA_', 'aspire': 'AS_', 'katara': 'KA_', 'old-doha-port': 'DP_', 'qatar-airways': 'QA_', 'museums': 'MU_'}
 if sys.argv[-1] in more:
     slug = sys.argv[-1]; path = f"{ROOT}/scripts/build_{slug.replace('-', '_')}.py"; names_from = {'__file__': path, 'BUILD': False}
     exec(compile(open(path).read(), path, 'exec'), names_from)

@@ -131,6 +131,15 @@ const signal = (b) => {
   }
 };
 
+/** Red-light camera: a grey housing on a pole before the stop line, looking the way the traffic goes (local +z). */
+const trafficCamera = (b) => {
+  tube(b, [0, 0, 0], [0, 0.25, 0], 0.16, 0.15, CONCRETE, 8); tube(b, [0, 0.25, 0], [0, 3.1, 0], 0.075, 0.065, [0.42, 0.43, 0.43], 8);
+  box(b, [0, 3.45, 0], [0.5, 0.72, 0.46], [0.62, 0.64, 0.65]); box(b, [0, 3.84, 0.03], [0.58, 0.05, 0.6], [0.3, 0.31, 0.32]);
+  box(b, [0, 3.58, 0.235], [0.34, 0.26, 0.02], [0.02, 0.025, 0.03]); box(b, [0, 3.58, 0.25], [0.13, 0.13, 0.05], [0.10, 0.16, 0.22]);
+  box(b, [0, 3.27, 0.235], [0.34, 0.2, 0.02], [0.95, 0.93, 0.82]);
+  for (const s of [-1, 1]) box(b, [0.253 * s, 3.45, 0], [0.01, 0.16, 0.46], [0.95, 0.62, 0.03]); box(b, [0, 3.14, 0], [0.51, 0.07, 0.47], [0.95, 0.62, 0.03]);
+};
+
 /** Post with a flat face whose picture comes from an atlas cell; uv.x < 0 marks plain steel. */
 const post = (w, h, y, H, both) => (b) => {
   const t = new Buf(SOLID); tube(t, [0, 0, 0], [0, H, 0], 0.035, 0.035, STEEL, 6);
@@ -222,7 +231,7 @@ const stones = (b) => {
 // ------------------------------------------------------------------ layout
 
 export function buildFurniture(city, uniforms, foliage, { surfaces, field, collider, signals, gives, wall }, high) {
-  const sets = [], posts = [], sorted = { bench: [], bin: [], bollard: [], shelter: [], fence: [], hedge: [], flowers: [], shrub: [], signal: [], sign: [], name: [] };
+  const sets = [], posts = [], sorted = { bench: [], bin: [], bollard: [], shelter: [], fence: [], hedge: [], flowers: [], shrub: [], signal: [], camera: [], sign: [], name: [] }, lights = [];
   const taken = new Map();
   const clash = (x, z, R) => { // rough spacing between unrelated objects
     const cx = Math.floor(x / 8), cz = Math.floor(z / 8);
@@ -241,6 +250,12 @@ export function buildFurniture(city, uniforms, foliage, { surfaces, field, colli
     if (field.at(x, z) < 0.25 || collider.blocked(x, z, 0.3) || clash(x, z, 5)) continue;
     sorted.signal.push({ x, z, yaw: Math.atan2(-s.dx, -s.dz), s: [Math.min(1.25, Math.max(0.62, s.half / 6)), 1, 1] });
     posts.push([x, z, 0.16]);
+    // Its camera stands on the same side, a little before the stop line.
+    const lit = { x: s.x, z: s.z, dx: s.dx, dz: s.dz, half: s.half, oneway: s.oneway, camera: null }; lights.push(lit);
+    for (const [back, side] of [[8, 0.9], [11, 0.9], [6, 1.3], [14, 0.9], [18, 1.2], [4, 0.9], [24, 1]]) {
+      const cx = s.x - s.dz * side - s.dx * back, cz = s.z + s.dx * side - s.dz * back; if (!open(cx, cz, 0.22) || clash(cx, cz, 1.1)) continue;
+      sorted.camera.push({ x: cx, z: cz, y: field.heightAt(cx, cz), yaw: Math.atan2(s.dx, s.dz) }); posts.push([cx, cz, 0.12]); lit.camera = [cx, cz]; break;
+    }
   }
   const cell = (k) => [(k % 4) / 4, k < 4 ? 0.5 : 0, 0.25, 0.5];
   const sign = (x, z, dx, dz, k) => { if (open(x, z, 0.25) && !clash(x, z, 1.6)) sorted.sign.push({ x, z, y: field.heightAt(x, z), yaw: Math.atan2(-dx, -dz), cell: cell(k) }); };
@@ -352,6 +367,7 @@ export function buildFurniture(city, uniforms, foliage, { surfaces, field, colli
   add('shelters', sorted.shelter, geo(SOLID, shelter), metal, { r1: 320, shadow: true });
   add('fences', sorted.fence, geo(SOLID, fence), metal, { r1: 110 });
   add('signals', sorted.signal, geo(FACE, signal), signalMaterial(uniforms), { r1: 420, shadow: true });
+  add('cameras', sorted.camera, geo(SOLID, trafficCamera), metal, { r1: 300, shadow: true });
   add('signs', sorted.sign, geo(FACE, post(0.68, 0.68, 2.45, 2.75, false)), atlasMaterial(signAtlas()), { r1: 190, cells: true });
   if (names.size) {
     const atlas = nameAtlas([...names.values()]);
@@ -367,7 +383,7 @@ export function buildFurniture(city, uniforms, foliage, { surfaces, field, colli
   return {
     meshes: [...sets.map((s) => s.mesh), ...close.meshes],
     place(x, z) { for (const s of sets) s.place(x, z); },
-    placeClose: close.place, posts,
+    placeClose: close.place, posts, lights,
     counts: Object.fromEntries(Object.entries(sorted).map(([k, v]) => [k, v.length])),
   };
 }

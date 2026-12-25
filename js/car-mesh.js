@@ -4,6 +4,7 @@ import { PartKit, vec, tube, box, axleCylinder, hoop } from './bike-parts.js';
 import { vehicleMaterials, lampSwitch } from './moto-mesh.js';
 import { addPrints } from './outfits.js';
 import { addPlates } from './plates.js';
+import { createCabin, EYE } from './car-cabin.js';
 
 export const CAR_WHEELBASE = 2.7;
 const R = .37, AXLE = CAR_WHEELBASE / 2, WHEEL_X = .8;
@@ -60,8 +61,16 @@ export function createCarMesh(outfit) {
   const plates = addPlates(body, 'private', [[0, .74, 2.2985, 0, .52, .11], [0, .5, -2.2985, Math.PI, .52, .11]]);
   const print = addPrints(body, outfit, [[.932, .76, -.04, Math.PI / 2, .56], [-.932, .76, -.04, -Math.PI / 2, .56]]);
 
+  // From the driver's seat the outside gives way to the inside, which is built when it is first wanted.
+  const outer = [...Object.values(meshes), ...body.children.filter(c => !c.isBone)], eye = new THREE.Object3D(); eye.position.copy(EYE); body.add(eye);
+  let cabin = null, night = 0;
+  function ownView(v) {
+    lamps.seat(v); if (v && !cabin) { cabin = createCabin(object, body, outfit); cabin.setNight(night); }
+    for (const o of outer) o.visible = !v; if (cabin) cabin.visible = v;
+  }
   // The body moves on its springs; the wheels stay on the ground.
-  function pose(state) {
+  function pose(state, dt = 0) {
+    cabin?.pose(state, dt);
     lamps.brake(state.braking);
     object.position.set(state.x, state.y, state.z); object.rotation.y = -state.heading;
     body.rotation.set(state.pitch || 0, 0, -state.lean); body.position.y = state.heave || 0;
@@ -70,5 +79,5 @@ export function createCarMesh(outfit) {
       w.rotation.x = -((turns ? state.wheelTravel : state.rearTravel) / R) % (Math.PI * 2);
     }
   }
-  return { object, pose, setLights(v) { lamps.set(v); plates.setNight(v); }, ownView: lamps.seat, dispose() { print?.(); plates.dispose(); for (const m of Object.values(meshes)) m.geometry.dispose(); for (const m of Object.values(materials)) m.dispose(); skeleton.dispose(); object.removeFromParent(); } };
+  return { object, pose, eye, get cabin() { return cabin; }, setLights(v) { night = v; lamps.set(v); plates.setNight(v); cabin?.setNight(v); }, ownView, dispose() { cabin?.dispose(); print?.(); plates.dispose(); for (const m of Object.values(meshes)) m.geometry.dispose(); for (const m of Object.values(materials)) m.dispose(); skeleton.dispose(); object.removeFromParent(); } };
 }

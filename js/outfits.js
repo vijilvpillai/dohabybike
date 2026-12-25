@@ -1,4 +1,4 @@
-// Rider outfits. The delivery companies are invented for this page.
+// Rider outfits. Snoonu is a real company, drawn after a photograph the owner of this page supplied; the other delivery colours are invented.
 // `colors` replace entries of BASE in bike-mesh.js; `print` is the name and emblem on boxes and doors.
 import * as THREE from 'three';
 
@@ -7,7 +7,8 @@ const uniform = (main, accent, more = {}) => ({ uniform: true, shirt: main, armS
 
 export const OUTFITS = {
   casual: { name: 'Casual', swatch: ['#eef0ea', '#8a1538'], colors: { car: '#f1efe9' } },
-  vj: { name: 'Food Delivery', swatch: ['#d8192b', '#ffffff'], colors: uniform('#d8192b', '#ffffff'), print: { text: 'Food', sub: 'Delivery', emblem: 'meal', ink: '#ffffff' } },
+  vj: { name: 'Snoonu delivery', swatch: ['#df1f26', '#ffffff'], colors: uniform('#df1f26', '#ffffff', { stripe: '#df1f26', boxTrim: '#b9151c', shorts: '#15161a', legSkin: '#15161a', sock: '#101114', shoe: '#17181b', sole: '#0c0d0f', fork: '#2b2e33' }),
+    print: { text: 'Snoonu', sub: 'سنونو', emblem: 'letter', ink: '#ffffff', wordmark: true, chest: ['Fastest', 'Delivery'] } },
   teal: { name: 'Teal delivery', swatch: ['#0b7c86', '#f6e3b8'], colors: uniform('#0b7c86', '#f6e3b8') },
   navy: { name: 'Navy delivery', swatch: ['#24407c', '#9fd3ea'], colors: uniform('#24407c', '#9fd3ea') },
   olive: { name: 'Olive delivery', swatch: ['#5d6b2f', '#efd9c3'], colors: uniform('#5d6b2f', '#efd9c3') },
@@ -19,7 +20,8 @@ const EMBLEM = {
   crest(c) { for (let i = -2; i <= 2; i++) { c.save(); c.translate(128, 112); c.rotate(i * .36); c.beginPath(); c.ellipse(0, -52, 9, 38, 0, 0, 7); c.fill(); c.restore(); } c.beginPath(); c.arc(128, 116, 20, 0, 7); c.fill(); c.beginPath(); c.moveTo(140, 104); c.lineTo(196, 122); c.lineTo(140, 126); c.fill(); },
   sail(c) { c.beginPath(); c.moveTo(82, 100); c.quadraticCurveTo(120, 84, 158, 22); c.quadraticCurveTo(182, 66, 172, 100); c.fill(); c.beginPath(); c.moveTo(64, 110); c.lineTo(198, 110); c.quadraticCurveTo(178, 142, 148, 142); c.lineTo(100, 142); c.quadraticCurveTo(74, 138, 64, 110); c.fill(); },
   leaf(c) { for (const [r, y] of [[0, 80], [-.95, 110], [.95, 110]]) { c.save(); c.translate(128, y + 24); c.rotate(r); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-36, -26, -24, -66, 0, -82); c.bezierCurveTo(24, -66, 36, -26, 0, 0); c.fill(); c.restore(); } c.fillRect(124, 100, 8, 46); },
-meal(c) { // a serving dome with steam
+  letter(c) { c.save(); c.font = '800 190px "Readex Pro",Arial,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('S', 128, 100); c.restore(); },
+  meal(c) { // a serving dome with steam
     c.beginPath(); c.arc(128, 122, 58, Math.PI, 0); c.closePath(); c.fill(); c.fillRect(58, 128, 140, 11);
     c.beginPath(); c.arc(128, 58, 8, 0, 7); c.fill();
     c.strokeStyle = c.fillStyle; c.lineWidth = 6; c.lineCap = 'round';
@@ -27,14 +29,19 @@ meal(c) { // a serving dome with steam
   },
 };
 
+const ARABIC = '"Geeza Pro","Noto Kufi Arabic","Noto Sans Arabic","Segoe UI",Arial,sans-serif';
 export function printMaterial(outfit) {
   const p = outfit?.print; if (!p) return null;
   const el = document.createElement('canvas'); el.width = el.height = 256;
   const c = el.getContext('2d');
   c.fillStyle = p.ink; c.textAlign = 'center';
+  if (p.wordmark) { // the name large, in both scripts
+    c.font = '800 66px "Readex Pro",Arial,sans-serif'; c.fillText(p.text, 128, 108, 236); c.font = `700 74px ${ARABIC}`; c.fillText(p.sub, 128, 182, 220);
+  } else {
   EMBLEM[p.emblem](c);
   c.font = '600 58px "Readex Pro",sans-serif'; c.fillText(p.text, 128, 200, 240);
   c.font = '500 34px "Readex Pro",sans-serif'; c.fillText(p.sub, 128, 238, 240);
+  }
   const map = new THREE.CanvasTexture(el); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const material = new THREE.MeshStandardMaterial({ map, transparent: true, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 });
   return material;
@@ -54,7 +61,7 @@ export function addPrints(parent, outfit, panels) {
 export const addBoxPrint = (torso, outfit) => addPrints(torso, outfit, [[0, .37, .518, 0, .33], [.218, .37, .335, Math.PI / 2, .31], [-.218, .37, .335, -Math.PI / 2, .31]]);
 
 // The emblem alone, small, on the back of the helmet.
-export function addHelmetPrint(head, outfit, z) {
+export function addHelmetPrint(head, outfit, z, front = false) {
   const p = outfit?.print; if (!p) return null;
   const el = document.createElement('canvas'); el.width = el.height = 128;
   const c = el.getContext('2d'); c.scale(.62, .62); c.translate(-25, 20); c.fillStyle = p.ink; EMBLEM[p.emblem](c);
@@ -63,5 +70,17 @@ export function addHelmetPrint(head, outfit, z) {
   for (let i = 0; i < at.count; i++) at.setZ(i, -(at.getX(i) ** 2 + at.getY(i) ** 2) * 4.2);   // follows the shell
   geometry.computeVertexNormals();
   const m = new THREE.Mesh(geometry, material); m.position.set(0, .175, z); m.rotation.x = -.12; head.add(m);
+  if (front) { const f = new THREE.Mesh(geometry, material); f.position.set(0, .214, -.1335); f.scale.setScalar(.62); f.rotation.set(-.55, Math.PI, 0, 'YXZ'); head.add(f); }
   return () => { geometry.dispose(); map.dispose(); material.dispose(); };
+}
+
+/** The company name down both upper arms and a line on the chest. `arms`: [{ s: 1 | -1, upper: bone }]. Returns a disposer. */
+export function addJacketPrint(torso, arms, outfit) {
+  const p = outfit?.print; if (!p?.wordmark) return null;
+  const picture = (w, h, paint) => { const el = document.createElement('canvas'); el.width = w; el.height = h; const c = el.getContext('2d'); c.fillStyle = p.ink; c.textAlign = 'center'; c.textBaseline = 'middle'; paint(c); const map = new THREE.CanvasTexture(el); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; return new THREE.MeshStandardMaterial({ map, transparent: true, roughness: .7, polygonOffset: true, polygonOffsetFactor: -2 }); };
+  const sleeve = picture(128, 384, (c) => { c.translate(64, 192); c.rotate(-Math.PI / 2); c.font = '800 98px "Readex Pro",Arial,sans-serif'; c.fillText(p.text, 0, 6, 372); }), chest = picture(256, 128, (c) => { c.font = '700 46px "Readex Pro",Arial,sans-serif'; p.chest.forEach((t, i) => c.fillText(t, 128, 38 + i * 52)); });
+  const round = new THREE.CylinderGeometry(.0655, .0625, .205, 14, 1, true, -.62, 1.24), flat = new THREE.PlaneGeometry(.105, .052), meshes = [];
+  for (const { s, upper } of arms) { const m = new THREE.Mesh(round, sleeve); m.position.set(0, -.085, 0); m.rotation.y = -s * Math.PI / 2; m.scale.set(1.08, 1, .94); upper.add(m); meshes.push(m); }
+  const m = new THREE.Mesh(flat, chest); m.position.set(-.072, .405, -.0855); m.rotation.set(-.1, Math.PI + .28, 0, 'YXZ'); torso.add(m); meshes.push(m);
+  return () => { round.dispose(); flat.dispose(); for (const q of [sleeve, chest]) { q.map.dispose(); q.dispose(); } for (const q of meshes) q.removeFromParent(); };
 }

@@ -2,6 +2,7 @@
 //   life-graph.js     lanes and junction curves from the OpenStreetMap roads
 //   life-drive.js     the drivers
 //   life-vehicles.js  bodywork and paint
+import { assignLights, light } from './signals.js';
 import * as THREE from 'three';
 import { Grid, cleanLine, rng, roadClass } from './city-util.js';
 import { buildLaneGraph } from './life-graph.js';
@@ -22,9 +23,10 @@ function paintFor(name, t, out) {
   return out.set(hex);
 }
 
-export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heightAt, count, parked: parkedCount } = {}) {
+export function createTraffic(city, { quality = 'high', surfaceAt, resolve, heightAt, count, parked: parkedCount, signals = [], signalTime = () => 0 } = {}) {
   const high = quality !== 'low', max = count ?? (high ? 80 : 36), LOD = high ? 48 : 30, SHOW = 360;
-  const graph = buildLaneGraph(city), drivers = createDrivers(graph, KINDS, { count: max, bounds: city.bounds });
+  const graph = buildLaneGraph(city); assignLights(graph, signals);
+  const drivers = createDrivers(graph, KINDS, { count: max, bounds: city.bounds, lamp: (s) => light(s.dx, s.dz, signalTime()).show });
   const parked = parkCars(city, surfaceAt, resolve, parkedCount ?? (high ? 110 : 45));
 
   const uniforms = { uLights: { value: 0 }, uSkyHi: { value: new THREE.Color(0x7fa6cc) }, uSkyLo: { value: new THREE.Color(0xf0cfa4) } };

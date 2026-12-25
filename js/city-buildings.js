@@ -36,6 +36,7 @@ export function buildBuildings(city, uniforms, tile, high) {
   const tiles = new Map();
   let count = 0;
   for (const b of city.buildings || []) {
+    if (b.drawn) continue;   // has its own shape in city-extras.js
     const poly = cleanPolygon(b);
     if (!poly || !(b.height > 0)) continue;
     const buf = tile(tiles, poly.ring[0][0], poly.ring[0][1], () => new Buf(LAYOUT));

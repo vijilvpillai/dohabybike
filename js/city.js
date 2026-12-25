@@ -3,6 +3,7 @@
 //   city-ground.js     ground, areas, water, roads, markings
 //   city-props.js      trees and decorative street lamps
 //   city-street-*.js   kerb contour, pavements, markings, close-up textures, street furniture
+//   city-extras.js     footbridges, railings on bridges, petrol stations and tea shops
 //   city-query.js      collision and surface lookups for the physics (no three dependency)
 import * as THREE from 'three';
 import { createCollider, createSurfaces } from './city-query.js';
@@ -12,6 +13,7 @@ import { buildBuildings } from './city-buildings.js';
 import { COVERS_ORDER, buildGround } from './city-ground.js';
 import { createField } from './city-street-field.js';
 import { buildLamps, buildTrees, foliageMaterial } from './city-props.js';
+import { buildExtras } from './city-extras.js';
 import { buildFurniture, coversMesh, seaWall } from './city-street-props.js';
 
 const DAY = { high: new THREE.Color(0x6f9cc4), low: new THREE.Color(0xf6cf9a) };
@@ -28,7 +30,9 @@ export function buildCity(city, opts = {}) {
     .catch((e) => console.warn('Photo textures not loaded:', e));
   let fading = 0;
   const surfaces = createSurfaces(city), wall = seaWall(city, surfaces);
-  const collider = createCollider(city, wall.walls);
+  const extras = buildExtras(city, surfaces, high);
+  const collider = createCollider(city, [...wall.walls, ...extras.walls]);
+  collider.addPosts(extras.posts);
   const tile = createTiler(bounds);
   const field = createField(city, surfaces, high);
 
@@ -44,7 +48,7 @@ export function buildCity(city, opts = {}) {
 
   const group = new THREE.Group();
   group.name = 'city';
-  group.add(...ground.meshes, ...buildings.meshes, ...trees.meshes, ...lamps.meshes, ...furniture.meshes);
+  group.add(...ground.meshes, ...buildings.meshes, ...trees.meshes, ...lamps.meshes, ...furniture.meshes, ...extras.meshes);
   if (covers) group.add(covers);
   // Nothing here moves as an object, so skip the per-frame matrix work.
   group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
@@ -67,7 +71,7 @@ export function buildCity(city, opts = {}) {
     uniforms.uNight.value = night;
     uniforms.uSkyHigh.value.lerpColors(DAY.high, NIGHT.high, t);
     uniforms.uSkyLow.value.lerpColors(DAY.low, NIGHT.low, t);
-    lamps.setNight(night);
+    lamps.setNight(night); extras.setNight(night);
   }
 
   function update(dt, camPos) {
@@ -95,9 +99,9 @@ export function buildCity(city, opts = {}) {
   setTime(0);
 
   return {
-    group, resolve: collider.resolve, surfaceAt: surfaces.surfaceAt, heightAt: field.heightAt, setTime, update, dispose, photos,
+    group, signals: furniture.lights, signalTime: () => uniforms.uTime.value, resolve: collider.resolve, surfaceAt: surfaces.surfaceAt, heightAt: field.heightAt, setTime, update, dispose, photos,
     /** What was actually drawn; `lamps` are decoration, the rest come from the data. */
-    stats: { buildings: buildings.count, trees: trees.count, roads: surfaces.roads.length, lamps: lamps.count, ...furniture.counts },
+    stats: { buildings: buildings.count, trees: trees.count, roads: surfaces.roads.length, lamps: lamps.count, ...furniture.counts, ...extras.counts },
   };
 }
 

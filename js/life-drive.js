@@ -11,7 +11,7 @@ const CELL = 5, SLOTS = 4096, POOL = 14000, STEP = 1.5;
 const ACCEL = 2.1, BRAKE = 2.6, HARD_BRAKE = 7;
 
 /** kinds: [{ name, share, len, wid, wb, front }]; front = front axle to front bumper. */
-export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bounds }) {
+export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bounds, lamp = null }) {
   const rand = rng(seed), paths = graph.paths;
   const cars = [], route = 10;
 
@@ -40,7 +40,7 @@ export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bo
       id, on: false, kind: 0, len: 4.6, wid: 1.9, wb: 2.7, front: 0.9, path: null, s: 0, v: 0, a: 0, want: 1, bias: 0, biasTo: 0, home: 0,
       x: 0, z: 0, rx: 0, rz: 0, heading: 0, steer: 0, travel: 0, pitch: 0, brake: 0, fade: 0, leaving: false,
       lat: 0, latS: 1, latLeft: 0, gap: 1e9, lead: 0, wait: 0, slowT: 0, playerAhead: false, blocker: -1, cap: 20, lane: 0,
-      route: new Array(route).fill(null), nr: 0, n: 0, cx: new Float32Array(MAXC), cz: new Float32Array(MAXC), ct: new Uint8Array(MAXC),
+      queue: 0, route: new Array(route).fill(null), nr: 0, n: 0, cx: new Float32Array(MAXC), cz: new Float32Array(MAXC), ct: new Uint8Array(MAXC),
       paint: 0, seed: 0, half: 1.05,
     };
   }
@@ -110,7 +110,7 @@ export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bo
       }
     }
     const patience = c.wait > 30 ? 3 : c.wait > 9 ? 2 : c.wait > 4 ? 1 : 0;
-    c.gap = 1e9; c.lead = 0; c.blocker = -1; c.playerAhead = false; c.n = 0;
+    c.gap = 1e9; c.lead = 0; c.blocker = -1; c.playerAhead = false; c.n = 0; let red = false;
     const body = c.len;
     c.lane = c.path.rank;
     const soft = c.path.rank >= 2.5 && v > 5 ? hard + v * 1.6 : 0;
@@ -124,6 +124,11 @@ export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bo
         if (p.turn && p.junction && d > 0.8) { if (stopLine < 0 || d - pLane > stopLine + 12) stopLine = Math.max(0, d - pLane); softs = p.rank; if (stopLine <= hard) end = Math.max(end, Math.min(70, d + p.len + body + 1.5)); }
         else if (p.turn) softs = 99;
         region = p;
+        // A red or amber light at this junction: stop at its line, unless we are over it, or too close to stop for an amber.
+        if (lamp && p.light && d > 0.8) {
+          const line = d - pLane - Math.max(0, p.lineBack) - 0.4, show = line > -1 ? lamp(p.light) : 'green';
+          if (show === 'red' || (show === 'amber' && line > (v * v) / 7)) { allowed = Math.max(0, line); c.gap = allowed; red = true; while (c.n && c.n * STEP > allowed + STEP) c.n--; break; }
+        }
       }
       if (d > end && !soft) break;
       if (!touched(c.id, px, pz, r, patience ? 99 : softs, patience)) {
@@ -143,6 +148,8 @@ export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bo
     }
     c.cap = Math.min(cap, c.path.v[Math.min(c.path.n - 1, Math.round(c.s / c.path.ds))] * 1.05) * c.want;
     if (patience > 1) c.cap = Math.min(c.cap, 1.8);
+    // Place in the queue at a light, counted from the front. Waiting there is no reason to lose patience.
+    const q = c.blocker >= 0 && c.gap < 14 ? cars[c.blocker].queue : 0; c.queue = red ? 1 : q > 0 && q < 14 ? q + 1 : 0;
   }
 
   function claim(c) {
@@ -180,7 +187,7 @@ export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bo
     c.path = sp.p; c.s = sp.s; c.nr = 0; c.lat = c.latLeft = 0; c.latS = 1; c.bias = (rand() - 0.5) * (K.wid > 2.2 ? 0.1 : 0.36);
     if (K.wid < 1) c.bias = (rand() - 0.5) * 1.2;
     c.biasTo = c.home = c.bias;
-    c.want = 0.84 + rand() * 0.24; c.wait = c.slowT = 0; c.leaving = false; c.fade = visible ? 1 : 0; c.travel = 0; c.pitch = c.brake = c.a = c.steer = 0;
+    c.want = 0.84 + rand() * 0.24; c.wait = c.slowT = c.queue = 0; c.leaving = false; c.fade = visible ? 1 : 0; c.travel = 0; c.pitch = c.brake = c.a = c.steer = 0;
     c.paint = rand(); c.seed = rand(); c.n = 0; c.lane = sp.p.rank;
     at(c, 0); c.x = px; c.z = pz; at(c, -c.wb);
     c.heading = Math.atan2(tx, -tz); c.rx = c.x - tx * c.wb; c.rz = c.z - tz * c.wb;
@@ -258,11 +265,11 @@ export function createDrivers(graph, kinds, { count, radius = 350, seed = 11, bo
       // Where the lane leaves the mapped area the vehicle fades out over its last metres.
       if (c.path.exit && c.path.len - c.s < Math.max(3, c.v * 0.9)) c.leaving = true;
 
-      c.wait = c.v < 0.25 ? c.wait + dt : c.v > 1.5 ? 0 : c.wait;
+      c.wait = c.queue ? 0 : c.v < 0.25 ? c.wait + dt : c.v > 1.5 ? 0 : c.wait;
       const near = Math.hypot(c.x - player.x, c.z - player.z);
       if (c.wait > 35 && (!player.on || near > 70 || (near > 6 && (c.x - cam.x) * vx + (c.z - cam.z) * vz < -2))) c.leaving = true;
       const slow = c.gap < 30 + v && (c.playerAhead || c.blocker >= 0) && c.lead < goal * 0.6;
-      c.slowT = slow && !c.path.turn ? c.slowT + dt : 0;
+      c.slowT = slow && !c.path.turn && !c.queue ? c.slowT + dt : 0;
       if (c.slowT > (c.playerAhead ? 0.7 : 2.5) && c.latLeft <= 0 && kinds[c.kind].len < 9) { c.slowT = 0; if (tryLane(c, c.path.left) || tryLane(c, c.path.right)) think(c); }
 
       if (ds > 0) { // the rear axle is towed behind the front one

@@ -70,14 +70,27 @@ button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{
 .touch #speed{left:calc(16px + var(--l));bottom:calc(120px + var(--b))}.touch #speed b{font-size:46px}.touch #speed span{display:none}.touch #speed div{width:96px}
 .touch #tools{top:calc(22px + var(--t) + clamp(112px,30vw,176px));bottom:auto;flex-direction:column;gap:10px}
 #tools .ico{display:none}.touch #tools .ico{display:block;margin:0 auto 2px;width:24px;height:24px}.touch :is(#work,#time,#mute){display:none}
-.touch #tools button{width:64px;height:58px;padding:0;border-radius:14px;font-size:12px;line-height:1.1;font-weight:500;background:#2b1a1dc4}.touch #tools button:active{background:var(--maroon)}
+.touch #tools button{width:64px;height:58px;padding:0;border-radius:14px;font-size:12px;line-height:1.1;font-weight:500;background:#2b1a1dc4}.touch #tools button:active{background:var(--maroon)}.touch #tools button[aria-pressed=true]{background:var(--white);color:var(--ink)}
 :is(.boat,.wild) #work{display:none}
 @media(max-width:600px){#plate b{font-size:15px}#hint{gap:10px;padding:10px 12px;font-size:13px}#hint kbd{font-size:14px;padding:3px 7px}}
-@media(max-height:480px){.touch #tools{flex-direction:row;top:calc(12px + var(--t));right:calc(28px + var(--r) + clamp(112px,30vw,176px))}.touch #speed{left:calc(202px + var(--l));bottom:calc(40px + var(--b))}}
+@media(max-height:480px){.touch #tools button{width:58px;height:54px}.touch #tools{gap:7px;flex-direction:row;top:calc(12px + var(--t));right:calc(28px + var(--r) + clamp(112px,30vw,176px))}.touch #speed{left:calc(202px + var(--l));bottom:calc(40px + var(--b))}}
+
+/* Red-light camera: its flash, and the slip that follows */
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:2}#flash.on{animation:flash .5s ease-out}
+@keyframes flash{0%{opacity:.7}28%{opacity:0}42%{opacity:.5}100%{opacity:0}}
+#challan{z-index:3;right:calc(12px + var(--r));top:calc(24px + var(--t) + clamp(112px,30vw,176px));width:300px;background:var(--white);color:var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 6px 24px #0007;font-size:14px;line-height:1.35;animation:slip .35s ease-out}
+@keyframes slip{from{transform:translateY(-16px);opacity:0}}
+.cabin:not(.touch) #challan{top:calc(12px + var(--t))}
+#challan header{display:flex;align-items:center;gap:8px;background:var(--maroon);color:#fff;padding:0 0 0 12px}#challan header b{font-size:16px;font-weight:600}#challan header bdi{margin-inline-start:auto;font-size:14px}#challan header button{width:44px;background:none;color:#fff;font-size:24px;line-height:1}
+#challan canvas{display:block;width:100%;height:auto;background:#222}
+#challan dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:10px 12px 6px}#challan dt{color:#6d585c}#challan dd{margin:0;font-weight:500}
+#challan p{margin:0 12px 10px;color:#6d585c}#challan .sum{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;color:var(--ink)}#challan strong{font-size:24px;font-weight:600;color:#a5102f}
+.touch #challan{left:calc(12px + var(--l));right:auto;top:calc(12px + var(--t));width:min(270px,calc(100vw - 100px));font-size:13px}.touch #challan header{gap:6px}.touch #challan header b{font-size:14px;white-space:nowrap}.touch #challan header bdi{font-size:12px;white-space:nowrap}
+#sheet #fines ul{margin:0 0 10px;padding-inline-start:18px;font-size:15px}#clearfines{background:#efe3d6;color:var(--ink);padding:0 16px}
 
 /* The car's own screen takes the place of the speedometer. */
 #dash{display:none;left:calc(12px + var(--l));bottom:calc(12px + var(--b));width:236px;padding:10px 12px 12px;border-radius:14px;background:#15171aee;color:#f4f5f6;box-shadow:0 3px 14px #0006;line-height:1.1}
-.ev #dash{display:block}.ev #speed{display:none}
+.ev #dash{display:block}.cabin:not(.touch) #dash,.cabin:not(.touch) #map{display:none}.cabin:not(.touch) #tools{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:calc(12px + var(--t))}.cabin:not(.touch) #hint{bottom:auto;top:calc(72px + var(--t))}.ev #speed{display:none}
 #dash .top,#dash .now,#dash .row{display:flex;align-items:center}#dash .top{justify-content:space-between}
 #dash .prnd b{font-size:15px;font-weight:500;color:#7f868d;margin-inline-end:9px}#dash .prnd b.on{color:#fff;font-weight:600}
 #dash .batt{display:flex;align-items:center;gap:6px;font-size:13px}#dash .batt em{font-style:normal;font-variant-numeric:tabular-nums}
@@ -90,7 +103,7 @@ button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{
 #dash button small{display:block;font-size:12px;color:#b4bac0;line-height:1.25}#dash button b{display:block;font-size:14px;font-weight:600;line-height:1.25}
 .touch #dash{width:176px;bottom:calc(120px + var(--b));padding:8px 10px 10px}.touch #dash strong{font-size:32px}.touch #dash .now{margin:1px 0 5px}.touch #dash .prnd b{margin-inline-end:6px;font-size:14px}.touch #dash .row{gap:6px;margin-top:8px}.touch #dash button{padding:3px 7px;min-height:44px}.touch #dash button small{font-size:11px}.touch #dash button b{font-size:13px}
 @media(max-width:1000px){.ev:not(.touch) #dash{bottom:calc(88px + var(--b))}.ev:not(.touch) #hint{bottom:calc(292px + var(--b))}}
-@media(max-height:480px){.touch #dash{left:calc(202px + var(--l));bottom:calc(12px + var(--b))}}
+@media(max-height:480px){#challan{display:grid;grid-template-columns:150px 1fr;max-height:calc(100dvh - 24px)}#challan header{grid-column:1/-1}.touch #challan{width:min(400px,60vw)}#challan canvas{grid-row:2/5}.touch #dash{left:calc(202px + var(--l));bottom:calc(12px + var(--b))}}
 
 /* ---------- Menu and vehicle sheets: a panel on computers, a sheet from the bottom on phones ---------- */
 #sheet,#shed{position:fixed;margin:auto;border:0;background:var(--white);color:var(--ink);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -128,7 +141,9 @@ button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{
 
 /* ---------- Street picker ---------- */
 #streets{position:fixed;inset:0;margin:auto;width:min(760px,calc(100vw - 20px));height:min(640px,calc(100dvh - 20px - var(--t) - var(--b)));border:0;border-radius:14px;padding:0;overflow:hidden;background:var(--white);color:var(--ink)}
-#streets[open]{display:grid;grid-template-rows:minmax(0,1fr) auto auto}#streets::backdrop{background:#2b1a1d99}
+#streets[open]{display:grid;grid-template-rows:minmax(0,1fr) auto auto auto}
+#stabs{display:flex;gap:8px;padding:10px 12px 0;background:var(--sand)}#stabs button{flex:1;min-height:44px;background:#fffaf5a6;color:var(--ink);font-size:15px;font-weight:500}#stabs button[aria-pressed=true]{background:var(--maroon);color:#fff}
+#scards .sight{background:var(--maroon)}#streets::backdrop{background:#2b1a1d99}
 #stop2{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:10px;pointer-events:none}#stop2>*{pointer-events:auto}
 #stop2 h2{margin:0;font-size:20px;line-height:1.1;font-weight:600;background:var(--maroon);color:#fff;border-radius:6px;padding:11px 14px;white-space:nowrap}
 #sfind{flex:1;min-height:44px;border:0;border-radius:6px;padding:0 12px;font:16px "Readex Pro",sans-serif;background:#fffaf5f2;color:var(--ink);box-shadow:0 1px 6px #0003}#sfind::placeholder{color:#6d585c}#sfind:focus-visible{outline:3px solid var(--sign)}
@@ -142,4 +157,4 @@ button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{
 #scards bdi,#scards b,#scards small{display:block}#scards b{font-size:16px;line-height:1.2;font-weight:600}#scards small{font-size:13px;line-height:1.35}#scards p{margin:28px auto}
 #sfoot{display:flex;gap:8px;padding:10px}#sfoot button{min-height:48px;padding:0 16px;font-size:16px}#sluck{background:#efe3d6;color:var(--ink);white-space:nowrap}#sgo{flex:1;background:var(--maroon);color:#fff;font-weight:500;line-height:1.2}#sgo:disabled{opacity:.5}
 @media(max-width:600px){#srow>button{display:none}}
-@media(max-height:480px){#scards{padding-block:6px}#scards button{min-height:64px;padding-block:5px}#sfoot{padding-block:6px}#sfoot button{min-height:44px}#smap{min-height:90px}}
+@media(max-height:480px){#stabs{padding-top:6px}#scards{padding-block:6px}#scards button{min-height:64px;padding-block:5px}#sfoot{padding-block:6px}#sfoot button{min-height:44px}#smap{min-height:90px}}
