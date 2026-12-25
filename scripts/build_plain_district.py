@@ -1,8 +1,8 @@
 """Builds a district from its map alone: ground, roads, trees and extruded buildings, in a Blender scene of its own.
 
-For places with no landmark whose shape is known. Set DISTRICT to 'west-walk' or 'qatar-airways' before running it (see
+For places with no landmark whose shape is known, and for the surroundings of those that have one. Set DISTRICT to 'west-walk' or 'qatar-airways' before running it (see
 build_west_bay.py), or pass the name last on the command line. Metres from the district's origin, ground at 0.
-The "Eye Tower" (Qatar Airways Tower 3) is a plain block here: the map gives only a rectangle, and its real shape needs photos.
+Qatar Airways Tower 3 is a plain block here; build_qatar_airways.py gives it its real shape.
 """
 import bpy, json, math, os, sys
 from mathutils import Vector

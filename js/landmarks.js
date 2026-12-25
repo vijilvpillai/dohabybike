@@ -37,8 +37,8 @@ export const BUNDLED = {
   'West Walk': { about: 'Shops and cafes in Al Waab', map: 'data/west-walk.json', home: { lat: 25.251144, lon: 51.469788 },
     raise: { to: 20, ids: [1047374243, 1046525391, 1169316840, 1046542068, 1169316841, 1169316846, 1169316845, 1169316842, 1169316843, 1169316844].map((n) => 'way/' + n) },   // the main blocks: an estimate
     looks: [{ look: 'pale', area: [-200, 450, -330, 330], from: 15, to: 45 }] },
-  // Tower 3 is the "Eye Tower". The map has only its rectangle, so it stays a plain block until there are photos to model it from.
-  'Qatar Airways Towers': { about: 'Airport Road and the Eye Tower', map: 'data/qatar-airways.json', home: { lat: 25.26722, lon: 51.552681 }, names: { 'way/458166677': 'Qatar Airways Tower 3 (Eye Tower)' } },
+  // Tower 3 is the "Eye of Qatar": an oval drum on its side, modelled from photographs.
+  'Qatar Airways Towers': { about: 'Airport Road and the Eye of Qatar', map: 'data/qatar-airways.json', models: 'models/qatar-airways-landmarks.glb', home: { lat: 25.26722, lon: 51.552681 }, names: { 'way/458166677': 'Eye of Qatar (Qatar Airways Tower 3)' } },
   // A desert, drawn by dunes.js instead of the city modules.
   'Inland Sea (Khor Al Adaid)': { about: 'Dune bashing and a desert camp', map: 'data/inland-sea.json', home: { lat: 24.654331, lon: 51.416791 } },
 };

@@ -9,10 +9,11 @@ Build the `qatar-airways` district scene on Al Matar Street (Airport Road), near
 | Hyatt Regency Oryx Doha | 35 | 129, 142 | |
 | Unnamed neighbours | 30 to 50 | 54,42; 24,65; 79,20; 116,-14; 93,-80 | |
 
-## Eye Tower
-- The map shows only a plain rectangle, about 46 x 106 m, with its long side running north-west to south-east. It says nothing about the eye shape.
-- **Get photos from the user before modelling the eye.** Do not guess which face it is on or what it looks like. Until then, build the plain extrusion as a placeholder and mark it unverified.
-- Budget once the shape is known: <= 1,500 tris.
+## Eye of Qatar (Tower 3)
+- Built by `scripts/build_qatar_airways.py` from published photographs (Arthur Best Consulting Engineers, Blue Wave, Time Out Doha). Architect: E2 Architects, 2015.
+- An oval drum clad in blue ribs lies on its side across sloping stone ends. Its raked face looks south-west over Airport Road: pale ribs over gold, green (upper left), red (top) and blue (right) panels round a golden glass iris, with a slit from the iris to the south-east end. Three rows of windows and an open lattice at the north-west end, a perforated stone fin behind, dark glass and three hooped doors below.
+- No dimensions are published. The oval is taken as the mapped length (105 x 37 m) and its top as 45 m, scaled from the photos; the map says 35 m. The back is a guess.
+- 2,302 triangles.
 
 ## Rules
 - Budget split: Qatar Airways towers <= 2,500 tris in all, close neighbours <= 1,500, other buildings <= 6,000, roads and props <= 5,000. This is a small district and should finish well under 28,000.

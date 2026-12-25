@@ -46,7 +46,7 @@ export const TUNING = {
   leanDamping: 0.72,
 
   hopSpeed: 2.4,          // m/s take-off, about 0.29 m high
-  bodyRadius: 0.30,       // two collision circles, one near each wheel
+  bodyRadius: 0.30,       // three collision circles: one near each wheel and one between them
   bodyOffset: 0.55,
   crashSpeed: 6,          // m/s into the wall
   crashSeconds: 1.5,
@@ -55,6 +55,8 @@ export const TUNING = {
 // Metres travelled per crank turn: an 8-speed hub gear.
 export const GEARS = [2.4, 2.9, 3.5, 4.2, 5.0, 6.0, 7.1, 8.4];
 
+// Front, rear, middle. Without the middle one, the corner of a building slips in between the wheels and pins the vehicle.
+const ENDS = [1, -1, 0];
 const NO_SURFACE = { type: 'asphalt', grip: 1, roll: 1, road: null };
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -419,11 +421,11 @@ export function createPhysics(changes = {}) {
     if (world?.resolve) collide(dt, world, cmd, oldX, oldZ, oldH);
   }
 
-  // Pushes both circles clear. Returns true when nothing overlaps any more.
+  // Pushes the circles clear. Returns true when nothing overlaps any more.
   function pushClear(world, onHit) {
     for (let pass = 0; pass < 5; pass++) {
       let touching = false;
-      for (const end of [1, -1]) {
+      for (const end of ENDS) {
         const ox = Math.sin(h) * T.bodyOffset * end;
         const oz = -Math.cos(h) * T.bodyOffset * end;
         const hit = world.resolve(x + ox, z + oz, T.bodyRadius);
@@ -467,7 +469,8 @@ export function createPhysics(changes = {}) {
       // off along-the-wall speed in proportion to how square the hit was.
       vx += nx * into * 1.08; vz += nz * into * 1.08;
       const along = Math.hypot(vx, vz);
-      const keep = along > 1e-6 ? Math.max(0, 1 - 0.45 * into / along) : 0;
+      // Leaning on a wall is no knock: taking speed for it on every step would glue the vehicle to a corner.
+      const keep = along > 1e-6 ? Math.max(0, 1 - 0.45 * Math.max(0, into - 0.4) / along) : 0;
       vx *= keep; vz *= keep;
       wallTimer = 0.12;
     }
