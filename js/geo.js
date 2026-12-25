@@ -185,6 +185,10 @@ export function parseCity(json) {
           const a = pts[k - 1], b = pts[k], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
           for (let s = 0; s < d; s += 8) addTree([a[0] + (b[0] - a[0]) * s / d, a[1] + (b[1] - a[1]) * s / d], t, true);
         }
+      } else if (t.aeroway === 'runway' || t.aeroway === 'taxiway') { // taxiway widths are rarely mapped: 23 m is the usual size for large aircraft
+        const runway = t.aeroway === 'runway';
+        roads.push({ id, kind: t.aeroway, name: runway ? `Runway ${t.ref || ''}`.trim() : null, nameAr: null, width: Math.min(60, num(t.width) || (runway ? 45 : 23)),
+          bridge: false, tunnel: false, foot: true, oneway: false, pts });
       } else if (t.highway && !SKIP.has(t.highway)) {
         const lanes = num(t.lanes), base = WIDTH[t.highway] || 6;
         roads.push({ id, kind: t.highway, name, nameAr: t['name:ar'] || (/[\u0600-\u06ff]/.test(t.name || '') ? t.name : null),
@@ -213,8 +217,8 @@ export function parseCity(json) {
         const kind = t.natural === 'water' || t.natural === 'bay' || t.waterway || t.water || t.leisure === 'swimming_pool' ? 'water'
           : /^(park|garden|pitch|golf_course)$/.test(t.leisure) || /^(grass|recreation_ground|meadow|village_green)$/.test(t.landuse) || /^(grassland|scrub|wood)$/.test(t.natural) ? 'grass'
           : /^(beach|sand)$/.test(t.natural) ? 'sand'
-          : t.highway || t.amenity === 'parking' || t.place === 'square' || t.man_made === 'pier' ? 'paving' : null;
-        if (kind) areas.push({ kind, ring, holes });
+          : t.highway || t.aeroway === 'apron' || t.amenity === 'parking' || t.place === 'square' || t.man_made === 'pier' ? 'paving' : null;
+        if (kind) areas.push({ kind, ring, holes, full: !!t.derived && holes.length > 0 });   // full: a ready-made sea with islands, drawn as it is
       }
     });
   });
@@ -247,10 +251,15 @@ export const DISTRICTS = {
   'West Bay': [25.3160, 51.5240, 25.3260, 51.5340],
   'Souq Waqif and Msheireb': [25.2840, 51.5240, 25.2910, 51.5370],
   'Museum of Islamic Art Park': [25.2900, 51.5360, 25.2990, 51.5480],
-  'Katara': [25.3540, 51.5200, 25.3640, 51.5310],
-  'The Pearl, Porto Arabia': [25.3650, 51.5440, 25.3770, 51.5560],
+  'Katara Cultural Village': [25.3535, 51.5190, 25.3645, 51.5315],
+  'The Pearl and Gewan Island': [25.3610, 51.5350, 25.3860, 51.5635],
+  'Hamad International Airport': [25.2490, 51.5890, 25.2965, 51.6275],
+  'Lusail': [25.3850, 51.4885, 25.4225, 51.5330],
+  'Old Doha Port and Mina District': [25.2955, 51.5440, 25.3070, 51.5610],
+  'West Walk': [25.2475, 51.4640, 25.2555, 51.4760],
+  'Qatar Airways Towers': [25.2635, 51.5480, 25.2705, 51.5580],
   'Education City': [25.3090, 51.4300, 25.3210, 51.4450],
-  'Aspire Zone': [25.2580, 51.4390, 25.2700, 51.4530],
+  'Aspire Zone and Aspire Park': [25.2535, 51.4315, 25.2700, 51.4530],
 };
 
 export function overpassQuery([s, w, n, e]) {
@@ -262,7 +271,7 @@ export function overpassQuery([s, w, n, e]) {
   way[natural~"^(water|coastline|beach)$"]; relation[natural=water];
   way[leisure~"^(park|garden|pitch)$"]; way[landuse=grass];
 );
-out tags geom;`;
+out geom;`;   // not `out tags geom`, which leaves out the outlines of multipolygons: stadiums, malls, courtyard blocks
 }
 
 export async function fetchOverpass(bbox) {

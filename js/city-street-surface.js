@@ -129,7 +129,7 @@ const PATHS = `
   } else {
     diffuseColor.rgb *= 0.75 + 0.2 * mid.g + 0.35 * st.b;
     bump = (st.rg - 0.5) * 0.3;
-    if (vRibbon.y > 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6), line(e - 0.15, 0.05) * 0.7);
+    if (vRibbon.y > 1.5 && vRibbon.y < 2.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6), line(e - 0.15, 0.05) * 0.7);
   }
   float drift = smoothstep(0.5, 0.0, e) * smoothstep(0.35, 0.7, mid.r + 0.3 * fine.g);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.37, 0.25), 0.6 * drift + 0.12 * big.g);`;

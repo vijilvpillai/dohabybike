@@ -47,7 +47,7 @@ export function createCarMesh(outfit) {
 
   const wheels = [];
   for (const [a, turns] of [[-AXLE, true], [AXLE, false]]) for (const s of [-1, 1]) {
-    const steer = kit.bone(body, WHEEL_X * s, R, a), w = kit.bone(steer), add = (g, c, b) => kit.add(w, g, c, b);
+    const steer = kit.bone(object, WHEEL_X * s, R, a), w = kit.bone(steer), add = (g, c, b) => kit.add(w, g, c, b);
     add(axleCylinder(0, 0, 0, R, .24, 36), '#1b1b1d', 'matte'); add(axleCylinder(.008 * s, 0, 0, .245, .24, 28), dark); add(hoop(.24, .016, 1, Math.PI * 2, 30, 6).translate(.125 * s, 0, 0), steel, 'gloss');
     for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; add(tube(vec(.125 * s, 0, 0), vec(.125 * s, Math.cos(t) * .235, Math.sin(t) * .235), .032, .022, 6), steel, 'gloss'); }
     add(axleCylinder(.13 * s, 0, 0, .05, .03, 14), dark, 'gloss');
@@ -60,18 +60,15 @@ export function createCarMesh(outfit) {
   const plates = addPlates(body, 'private', [[0, .74, 2.2985, 0, .52, .11], [0, .5, -2.2985, Math.PI, .52, .11]]);
   const print = addPrints(body, outfit, [[.932, .76, -.04, Math.PI / 2, .56], [-.932, .76, -.04, -Math.PI / 2, .56]]);
 
-  let pitch = 0;
-  function pose(state, dt, snap) {
-    const go = snap ? 1 : 1 - Math.exp(-6 * dt), v = clamp01(Math.abs(state.speed) / 4);
-    pitch += (-.022 * state.braking * v + (state.pedalling ? .012 * (1 - clamp01(state.speed / 16)) : 0) - pitch) * go;
+  // The body moves on its springs; the wheels stay on the ground.
+  function pose(state) {
     lamps.brake(state.braking);
     object.position.set(state.x, state.y, state.z); object.rotation.y = -state.heading;
-    body.rotation.set(pitch, 0, -state.lean);
+    body.rotation.set(state.pitch || 0, 0, -state.lean); body.position.y = state.heave || 0;
     for (const { steer, w, turns } of wheels) {
       if (turns) steer.rotation.y = -state.steer;
       w.rotation.x = -((turns ? state.wheelTravel : state.rearTravel) / R) % (Math.PI * 2);
     }
   }
-  const clamp01 = t => Math.min(1, Math.max(0, t));
   return { object, pose, setLights(v) { lamps.set(v); plates.setNight(v); }, ownView: lamps.seat, dispose() { print?.(); plates.dispose(); for (const m of Object.values(meshes)) m.geometry.dispose(); for (const m of Object.values(materials)) m.dispose(); skeleton.dispose(); object.removeFromParent(); } };
 }

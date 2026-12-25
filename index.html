@@ -39,33 +39,49 @@
   </div>
   <canvas id="map" width="352" height="352" role="img" aria-label="Map around you"></canvas>
   <div id="speed"><b>0</b><small>km/h</small><div title="Sprint energy"><i></i></div><span></span></div>
-  <div id="hint"><div><kbd>W</kbd>go</div><div><kbd>S</kbd>brake</div><div><kbd>A D</kbd>steer</div><div><kbd>Shift</kbd>sprint</div><div><kbd>Space</kbd>skid</div><div><kbd>1 – 4</kbd>vehicle</div></div>
-  <div id="tools"><button id="work" aria-pressed="false">Deliver</button><button id="garage">Vehicle</button><button id="cam">Camera</button><button id="time">Sunset</button><button id="menu">Menu</button><button id="mute" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 9a4 4 0 010 6M18.5 6a8 8 0 010 12"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button></div>
+  <div id="dash" role="group" aria-label="Car screen">
+    <div class="top"><span class="prnd" aria-label="Gear"><b>P</b><b>R</b><b>N</b><b>D</b></span><span class="batt"><i><i></i></i><em>80%</em></span></div>
+    <div class="now"><strong>0</strong><small>km/h</small><span class="hold">Hold</span></div>
+    <div class="flow" title="Left: charging the battery. Right: power."><i></i></div>
+    <div class="row"><button id="mode" title="Drive mode (F)"><small>Drive</small><b>Standard</b></button><button id="regen" title="One-pedal braking (Z)"><small>One-pedal</small><b>Standard</b></button></div>
+  </div>
+  <div id="hint"><div><kbd>W</kbd>go</div><div><kbd>S</kbd>brake</div><div><kbd>A D</kbd>steer</div><div><kbd>Shift</kbd>sprint</div><div><kbd>Space</kbd>skid</div><div><kbd>1 – 6</kbd>vehicle</div></div>
+  <div id="tools">
+    <button id="work" aria-pressed="false">Deliver</button>
+    <button id="garage"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M9 7h3M10 9l4 7"/></svg><span>Vehicle</span></button>
+    <button id="cam"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg><span>Camera</span></button>
+    <button id="time">Sunset</button>
+    <button id="menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
+    <button id="mute" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="on" d="M16 9a4 4 0 010 6M18.5 6a8 8 0 010 12"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
+  </div>
   <div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
   <div id="pad" role="slider" tabindex="0" aria-label="Steer" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><i></i></div>
   <div id="pedals"><button id="stop">Brake</button><button id="go">Go</button></div>
 </div>
 
 <dialog id="sheet" aria-labelledby="sheettitle">
-  <h2 id="sheettitle">Doha by bike</h2>
-  <p id="about"></p>
-  <div class="row"><button id="resume">Keep riding</button><button id="respawn" class="plain">Back to the start</button><button id="sound" class="plain" aria-pressed="false">Sound: off</button></div>
-  <div id="drop">
-    <h3>Ride another part of Doha</h3>
+  <header><h2 id="sheettitle">Doha by bike</h2><button id="resume" aria-label="Close the menu">×</button></header>
+  <div id="tiles"></div>
+  <h3>Where to?</h3>
+  <div id="places"></div>
+  <p id="err" role="alert"></p>
+  <details id="help"><summary>How to play</summary><dl id="keys"></dl></details>
+  <details id="drop"><summary>Load another map</summary>
+    <p>Pick a district to load live from OpenStreetMap, or open a map file of your own.</p>
     <select id="district" aria-label="District"></select>
-    <div class="row"><button id="live" hidden>Load from OpenStreetMap</button><button id="copyq" class="plain">Copy the map query</button><button id="openfile">Open a map file</button><input id="file" type="file" accept=".json,.geojson,application/json,application/geo+json" aria-label="Map file" hidden></div>
-    <p style="margin-top:10px">Paste the query into <a href="https://overpass-turbo.eu/" target="_blank" rel="noopener">Overpass Turbo</a>, run it, export as GeoJSON or raw data, then open the file here. Any OpenStreetMap extract up to 9 km wide works.</p>
-    <p id="err" role="alert"></p>
-  </div>
-  <p style="margin-top:14px">Ground and wall photographs: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> and <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0).</p>
-  <h3>Controls</h3>
-  <dl id="keys"></dl>
+    <div class="row"><button id="live" hidden>Load from OpenStreetMap</button><button id="copyq" class="plain">Copy the map query</button><button id="openfile" class="plain">Open a map file</button><input id="file" type="file" accept=".json,.geojson,application/json,application/geo+json" hidden></div>
+    <p>Paste the query into <a href="https://overpass-turbo.eu/" target="_blank" rel="noopener">Overpass Turbo</a>, run it, export as GeoJSON or raw data, then open the file here. Any OpenStreetMap extract up to 9 km wide works.</p>
+  </details>
+  <details><summary>About this map</summary>
+    <p id="about"></p>
+    <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Ground and wall photographs: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> and <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0).</p>
+  </details>
 </dialog>
 
 <dialog id="shed" aria-label="Vehicle and outfit">
-  <h2>Vehicle</h2><div class="pick" id="vehicles"></div>
-  <h2>Outfit</h2><div class="pick" id="outfits"></div>
-  <button id="ride">Ride</button>
+  <header><h2>Choose a ride</h2><button id="ride" aria-label="Done">×</button></header>
+  <div class="pick" id="vehicles"></div>
+  <h3>Outfit</h3><div class="pick" id="outfits"></div>
 </dialog>
 
 <dialog id="streets" aria-labelledby="stitle">

@@ -1,8 +1,22 @@
 // Painted markings: lane lines, stop and give-way lines, zebra crossings and turn arrows.
 // Also reports where traffic signals, give-way signs and drain covers belong.
 import { rgb } from './city-shared.js';
+import { isAirfield } from './city-util.js';
 
 const UP = [0, 1, 0], WHITE = rgb(0xd9d6cc), YELLOW = rgb(0xd0982e);
+
+/** Runways: white edge lines, dashed centre line and threshold bars. Taxiways: one yellow centre line. */
+function airfieldLines(strip, r) {
+  const runway = r.kind === 'runway', pts = runway ? [r.pts[0], r.pts[r.pts.length - 1]] : r.pts; // a runway is straight, however many points it is mapped with
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue;
+    const dx = (bx - ax) / l, dz = (bz - az) / l, bar = (s0, s1, off, w, color) => strip(ax + dx * s0 - dz * off, az + dz * s0 + dx * off, ax + dx * s1 - dz * off, az + dz * s1 + dx * off, w, color);
+    if (!runway) { bar(0, l, 0, 0.18, YELLOW); continue; }
+    for (const side of [-1, 1]) bar(0, l, side * (r.half - 1), 0.45, WHITE);
+    for (let s = 60; s + 90 < l; s += 50) bar(s, s + 30, 0, 0.45, WHITE);
+    for (const from of [6, l - 36]) for (let k = 0; k < 8; k++) for (const side of [-1, 1]) bar(from, from + 30, side * (3 + k * 3.2), 0.9, WHITE);
+  }
+}
 
 export function buildMarks(buf, surfaces, field) {
   const signals = [], gives = [];
@@ -118,6 +132,7 @@ export function buildMarks(buf, surfaces, field) {
       }
     }
   });
+  for (const r of surfaces.roads) if (isAirfield(r) && r.pts.length > 1) airfieldLines(strip, r);
   return { signals, gives };
 }
 

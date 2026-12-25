@@ -169,6 +169,22 @@ export function createCollider(city, walls = []) {
 
 // ------------------------------------------------------------------- surfaces
 
+const ROW = 8; // metres
+/** Long outlines (a coast with islands) get their edges sorted into rows, so that a lookup tests a handful, not thousands. */
+function rowIndex(rings) {
+  let count = 0, z0 = Infinity, z1 = -Infinity;
+  for (const r of rings) { count += r.length; for (const p of r) { z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } }
+  if (count < 120) return null;
+  const rows = Array.from({ length: Math.floor((z1 - z0) / ROW) + 1 }, () => []);
+  for (const r of rings) for (let m = 0, n = r.length - 1; m < r.length; n = m++) {
+    const u = r[m], v = r[n], a = Math.floor((Math.min(u[1], v[1]) - z0) / ROW), b = Math.floor((Math.max(u[1], v[1]) - z0) / ROW);
+    for (let k = a; k <= b; k++) rows[k].push(u[0], u[1], v[0], v[1]);
+  }
+  const start = new Int32Array(rows.length + 1); rows.forEach((q, i) => { start[i + 1] = start[i] + q.length / 4; });
+  const edges = new Float64Array(start[rows.length] * 4); rows.forEach((q, i) => edges.set(q, start[i] * 4));
+  return { z0, start, edges };
+}
+
 export function createSurfaces(city) {
   const roads = (city.roads || []).filter((r) => !r.tunnel).map((r) => ({ ...roadClass(r), name: r.name || null, nameAr: r.nameAr || null, link: /_link$/.test(r.kind || ''), oneway: !!r.oneway, bridge: !!r.bridge, pts: cleanLine(r.pts) }));
   // Segments: ax, az, bx, bz with a parallel road index.
@@ -189,7 +205,7 @@ export function createSurfaces(city) {
   const areas = [];
   for (const a of city.areas || []) {
     const p = cleanPolygon(a);
-    if (p) areas.push({ kind: a.kind in AREA_ORDER ? a.kind : 'paving', rings: [p.ring, ...p.holes], size: signedArea(p.ring), e: extent([p.ring]) });
+    if (p) areas.push({ kind: a.kind in AREA_ORDER ? a.kind : 'paving', rings: [p.ring, ...p.holes], size: signedArea(p.ring), e: extent([p.ring]), rows: rowIndex([p.ring, ...p.holes]) });
   }
   areas.sort((a, b) => AREA_ORDER[b.kind] - AREA_ORDER[a.kind] || a.size - b.size);
   const agrid = new Grid(...extent(areas.map((a) => a.rings[0])), 40);
@@ -206,7 +222,13 @@ export function createSurfaces(city) {
       const a = areas[i];
       if (x < a.e[0] || z < a.e[1] || x > a.e[2] || z > a.e[3]) continue;
       let inside = false; // even-odd across outer and holes together
-      for (let q = 0; q < a.rings.length; q++) {
+      if (a.rows) {
+        const { z0, start, edges } = a.rows, row = Math.floor((z - z0) / ROW);
+        for (let m = start[row] * 4, end = start[row + 1] * 4; m < end; m += 4) {
+          const uz = edges[m + 1], vz = edges[m + 3];
+          if ((uz > z) !== (vz > z) && x < ((edges[m + 2] - edges[m]) * (z - uz)) / (vz - uz) + edges[m]) inside = !inside;
+        }
+      } else for (let q = 0; q < a.rings.length; q++) {
         const r = a.rings[q];
         for (let m = 0, n = r.length - 1; m < r.length; n = m++) {
           const u = r[m], v = r[n];

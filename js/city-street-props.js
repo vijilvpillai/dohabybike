@@ -2,7 +2,7 @@
 // street-name plates carry the real names; positions follow the traced kerbs, so nothing stands on
 // a carriageway or a mapped path. Everything is instanced and re-dealt around the camera.
 import * as THREE from 'three';
-import { Buf, cleanPolygon, hashId, rng, signedArea } from './city-util.js';
+import { Buf, cleanPolygon, hashId, inRing, isAirfield, rng, signedArea } from './city-util.js';
 import { toGeometry } from './city-shared.js';
 import { walk } from './city-street-field.js';
 import { LAYOUT, UV, billow, blob, box, finish, tube, uvIn } from './city-props.js';
@@ -53,20 +53,19 @@ class Scatter {
 
 /** Balustrade modules along the open sea, on the land side. Computed first because the collider needs the walls. */
 export function seaWall(city, surfaces) {
-  const b = city.bounds, items = [], walls = [], L = 2.4;
+  const b = city.bounds, items = [], walls = [], L = 2.4, beaches = city.areas.filter((a) => a.kind === 'sand').map((a) => a.ring);
   for (const a of city.areas || []) {
     if (a.kind !== 'water') continue;
     const poly = cleanPolygon(a);
     if (!poly || signedArea(poly.ring) < 15000) continue;
-    const ring = poly.ring, n = ring.length;
-    let carry = 0;
-    for (let i = 0; i < n && items.length < 2500; i++) {
+    for (const ring of [poly.ring, ...poly.holes]) for (let i = 0, n = ring.length, carry = 0; i < n && items.length < 9000; i++) { // holes are islands
       const p = ring[i], q = ring[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]), dx = (q[0] - p[0]) / l, dz = (q[1] - p[1]) / l;
       for (; carry + L <= l; carry += L) {
         const x = p[0] + dx * (carry + L / 2) + dz * 0.45, z = p[1] + dz * (carry + L / 2) - dx * 0.45; // (dz,-dx) points to land
         if (x < b.minX + 4 || x > b.maxX - 4 || z < b.minZ + 4 || z > b.maxZ - 4) continue;
         const type = (o, u) => surfaces.surfaceAt(x + dz * o + dx * u, z - dx * o + dz * u).type;
         if ([type(0, 0), type(0, 1.2), type(0, -1.2)].some((t) => t === 'path' || t === 'asphalt' || t === 'water') || type(2, 0) === 'water') continue;
+        if (beaches.some((s) => inRing(s, x, z) || inRing(s, x + dz * 4, z - dx * 4))) continue;
         items.push({ x, z, yaw: Math.atan2(-dz, dx) });
         const hx = dx * L / 2, hz = dz * L / 2, nx = dz * 0.14, nz = -dx * 0.14;
         walls.push({ ring: [[x - hx - nx, z - hz - nz], [x + hx - nx, z + hz - nz], [x + hx + nx, z + hz + nz], [x - hx + nx, z - hz + nz]] });
@@ -327,7 +326,7 @@ export function buildFurniture(city, uniforms, foliage, { surfaces, field, colli
 
   // --- benches along walking paths, with the odd bin
   for (const r of surfaces.roads) {
-    if (!r.path || r.pts.length < 2 || r.kind === 'steps') continue;
+    if (!r.path || r.pts.length < 2 || r.kind === 'steps' || isAirfield(r)) continue;
     let side = 1, n = 0;
     walk(r.pts, 1, (x, z, dx, dz, s) => {
       if (Math.round(s) % 38 !== 19) return;

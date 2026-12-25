@@ -1,0 +1,9 @@
+{
+  "datum": "WGS84 / UTM Zone 39N",
+  "origin": {
+    "name": "Burj Doha",
+    "lat": 25.3175,
+    "lon": 51.5283,
+    "z_meters": 0.0
+  }
+}

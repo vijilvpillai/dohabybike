@@ -3,7 +3,7 @@
 // sit at y = 0, are painted in renderOrder without writing depth, and an invisible plane then
 // writes depth once. No z-fighting at any distance, whatever the camera's near/far.
 import * as THREE from 'three';
-import { Buf, cleanPolygon, signedArea } from './city-util.js';
+import { Buf, cleanPolygon, isAirfield, signedArea } from './city-util.js';
 import { AREA_ORDER, isOverhead } from './city-query.js';
 import { rgb, toGeometry, triangulate } from './city-shared.js';
 import { BODY, groundMaterial, waterMaterial } from './city-street-surface.js';
@@ -16,7 +16,7 @@ const UP = [0, 1, 0], WHITE = [1, 1, 1];
 const KIND = { sand: 0, paving: 1, grass: 2, apron: 3 };
 
 // Linear albedos. Older, minor streets are paler than the main roads.
-const PATH_COLOR = { cycleway: [0.24, 0.1, 0.07], track: [0.42, 0.33, 0.22], default: [0.45, 0.4, 0.33] };
+const PATH_COLOR = { cycleway: [0.24, 0.1, 0.07], track: [0.42, 0.33, 0.22], runway: [0.105, 0.105, 0.108], taxiway: [0.15, 0.15, 0.15], default: [0.45, 0.4, 0.33] };
 const ASPHALT = [0.125, 0.135, 0.12, 0.108, 0.1, 0.096, 0.094].map((v) => [v * 1.02, v * 0.965, v * 0.89]);
 const WATER = rgb(0x0f4a50);
 
@@ -47,13 +47,13 @@ export function buildGround(city, uniforms, tile, surfaces, field, collider, hig
     if (p && signedArea(p.ring) > 60) feather(areaBuf, p.ring, 2.6, 0.9, KIND.apron);
   }
   const areas = (city.areas || [])
-    .map((a) => ({ kind: a.kind in AREA_ORDER ? a.kind : 'paving', poly: cleanPolygon(a) }))
+    .map((a) => ({ kind: a.kind in AREA_ORDER ? a.kind : 'paving', poly: cleanPolygon(a), full: a.full }))
     .filter((a) => a.poly)
     .sort((p, q) => AREA_ORDER[p.kind] - AREA_ORDER[q.kind] || signedArea(q.poly.ring) - signedArea(p.poly.ring));
   const seas = [];
-  for (const { kind, poly } of areas) {
+  for (const { kind, poly, full } of areas) {
     const water = kind === 'water', buf = water ? waterBuf : areaBuf;
-    const ring = water ? extendPastBounds(poly.ring, b) : poly.ring;
+    const ring = water && !full ? extendPastBounds(poly.ring, b) : poly.ring;
     const start = buf.count;
     for (const r of [ring, ...poly.holes]) for (const p of r) buf.v([p[0], 0, p[1]], UP, water ? WATER : WHITE, [0, 0], [KIND[kind] ?? 0, 0, 0]);
     for (const [i, j, k] of triangulate(ring, poly.holes)) buf.tri(start + i, start + j, start + k);
@@ -69,7 +69,7 @@ export function buildGround(city, uniforms, tile, surfaces, field, collider, hig
 
   // --- roads
   const sides = new Buf(LAYOUT), paths = new Buf(LAYOUT), asphalt = new Buf(LAYOUT), marks = new Buf(LAYOUT);
-  const roads = surfaces.roads.filter((r) => r.pts.length > 1).sort((p, q) => p.rank - q.rank); // bigger roads paint over smaller ones
+  const roads = surfaces.roads.filter((r) => r.pts.length > 1).sort((p, q) => p.rank - q.rank || (p.kind === 'runway') - (q.kind === 'runway')); // bigger roads paint over smaller ones, and runways over taxiways
   field.fillets((poly) => {
     const i = asphalt.count;
     for (const p of poly) asphalt.v([p[0], 0, p[1]], UP, ASPHALT[3], [0, 0], [99, 0, 0]);
@@ -77,12 +77,13 @@ export function buildGround(city, uniforms, tile, surfaces, field, collider, hig
   });
   // End caps and hairpin joins go underneath every ribbon, so they never cut across lanes or paving courses.
   for (const r of roads) {
-    if (r.path) caps(paths, r.pts, r.half, PATH_COLOR[r.kind] || PATH_COLOR.default, r.kind === 'track' ? 1 : 0, 6);
+    if (r.kind === 'runway') continue; // square ends
+    if (r.path) caps(paths, r.pts, r.half, PATH_COLOR[r.kind] || PATH_COLOR.default, isAirfield(r) ? 3 : r.kind === 'track' ? 1 : 0, 6);
     else { caps(sides, r.pts, r.half + r.side, PATH_COLOR.default, 0, 6); caps(asphalt, r.pts, r.half, ASPHALT[r.rank], 0, r.rank > 2 ? 10 : 8); }
   }
   for (const r of roads) {
     if (r.path) {
-      ribbon(paths, r.pts, r.half, PATH_COLOR[r.kind] || PATH_COLOR.default, [r.half, r.kind === 'track' ? 1 : r.kind === 'cycleway' ? 2 : 0, 0]);
+      ribbon(paths, r.pts, r.half, PATH_COLOR[r.kind] || PATH_COLOR.default, [r.half, isAirfield(r) ? 3 : r.kind === 'track' ? 1 : r.kind === 'cycleway' ? 2 : 0, 0]);
       continue;
     }
     // Flat pavement wherever the kerb contour does not reach (very large extracts, slivers between roads).
@@ -144,7 +145,9 @@ function shore(buf, ring, b, width, surfaces) {
   if (n < 3) return;
   for (let i = 0; i <= n; i++) {
     const p = pts[i % n], m = mitre(pts, i % n);
-    let w = 0.4;
+    // Coasts well outside the map are only seen from afar, so they get the full width without measuring.
+    const away = p[0] < b.minX - 250 || p[0] > b.maxX + 250 || p[1] < b.minZ - 250 || p[1] > b.maxZ + 250;
+    let w = away ? width : 0.4;
     while (w < width && surfaces.areaAt(p[0] - m[0] * (w + 0.8) * 1.5, p[1] - m[1] * (w + 0.8) * 1.5) === 'water') w += 0.8;
     if (i) s += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
     const k = buf.v([p[0], 0, p[1]], UP, WHITE, [s, 0], [width, 0, 0]);

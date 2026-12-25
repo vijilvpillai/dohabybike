@@ -66,6 +66,8 @@ const finite = (v, fallback = 0) => (Number.isFinite(v) ? v : fallback);
 
 export function createPhysics(changes = {}) {
   const T = { ...TUNING, ...changes };
+  let model = null;       // four wheels: car-physics.js does the pedals and the tyres
+  const m = { u: 0, v: 0, w: 0 }, pull = { along: 0, across: 0 };
 
   // Public state. x, z, heading, lean, y are interpolated between substeps so
   // motion is smooth at any refresh rate.
@@ -99,7 +101,11 @@ export function createPhysics(changes = {}) {
     surface: 'asphalt',
     road: null,
     grip: 1,
+    air: 0,               // s off the ground in the present jump, on hilly ground
+    landed: null,         // { time, length, hit } of the last jump, until somebody reads it
   };
+
+  model = T.model ? T.model(T, state) : null;
 
   // Simulation values at the latest and previous substep.
   let x, z, y, h, lean, px, pz, py, ph, pLean;
@@ -107,6 +113,7 @@ export function createPhysics(changes = {}) {
   let accumulator, surfaceTimer, surface, reverseTimer, shiftTimer;
   let hopHeld, hopQueued, wallTimer, hitCooldown, skidAmount;
   let recovery;           // where the bike stands up again after a crash
+  let rise = 0, flying = false, leapX = 0, leapZ = 0;   // on hills: how fast the ground carries us up, and where a jump began
 
   function reset(nx = 0, nz = 0, nh = 0) {
     x = px = finite(nx); z = pz = finite(nz); h = ph = finite(nh);
@@ -115,13 +122,14 @@ export function createPhysics(changes = {}) {
     accumulator = 0; surfaceTimer = 0; surface = NO_SURFACE;
     reverseTimer = shiftTimer = wallTimer = hitCooldown = skidAmount = 0;
     hopHeld = hopQueued = false;
-    recovery = null;
+    recovery = null; rise = 0; flying = false; state.air = 0; state.landed = null;
     Object.assign(state, {
       steer: 0, barAngle: 0, gear: 1, stamina: 1, impact: 0, hits: 0,
       distance: 0, wheelTravel: 0, rearTravel: 0, crankAngle: Math.PI / 2,
       crashed: false, crashTime: 0, sprinting: 0, braking: 0, slip: 0,
       slipAngle: 0, skidding: false, pedalling: false, airborne: false,
     });
+    model?.reset();
     publish(1);
   }
 
@@ -133,7 +141,7 @@ export function createPhysics(changes = {}) {
     state.lean = lerp(pLean, lean, alpha);
     state.speed = u;
     state.yawRate = w;
-    state.power = power;
+    if (!model) state.power = power;
     state.cadence = cadence;
     state.surface = surface.type;
     state.road = surface.road ?? null;
@@ -168,26 +176,32 @@ export function createPhysics(changes = {}) {
   function rideStep(dt, cmd, world) {
     sampleSurface(dt, world);
     const grip = surface.grip;
-    const grounded = y <= 0;
+    const hills = world?.hilly ? world.heightAt : null;
+    const grounded = hills ? !flying : y <= 0;
     const speed = Math.abs(u);
 
     // Bars: the faster we go, the less steering is needed for the same corner.
     // The rider eases off on loose ground, but not quite enough, so hard
     // turns on sand and grass still wash out.
+    if (model) { m.u = u; m.v = v; m.w = w; model.steer(dt, cmd, m, grip); }
     const wantedAccel = T.cornerG * G * (0.65 + 0.35 * grip);
     const steerLimit = Math.min(T.maxSteer,
       Math.atan(T.wheelbase * wantedAccel / Math.max(u * u, 0.01)));
-    state.steer += (cmd.steer * steerLimit - state.steer) * ease(T.steerRate, dt);
+    if (!model) state.steer += (cmd.steer * steerLimit - state.steer) * ease(T.steerRate, dt);
 
     // Rear wheel lock builds and releases quickly but not instantly.
     const locked = cmd.skid && speed > 0.2 && grounded;
     skidAmount += ((locked ? 1 : 0) - skidAmount) * ease(locked ? 14 : 6, dt);
     state.skidding = locked;
 
-    if (grounded) {
+    if (model && grounded) {
+      if (hills) gravity(hills); else pull.along = pull.across = 0;
+      model.drive(dt, cmd, m, surface, pull, wallTimer > 0);
+      u = m.u; v = m.v; w = m.w;
+    } else if (grounded) {
       const accel = longitudinal(dt, cmd, grip, locked);
       lateral(dt, cmd, grip, accel);
-      if (hopQueued && T.hopSpeed) { vy = T.hopSpeed; y = 1e-4; }
+      if (hopQueued && T.hopSpeed) { vy = T.hopSpeed + (hills ? rise : 0); y = 1e-4; if (hills) takeOff(); }
     } else {
       // In the air nothing pushes on the tyres; only a little air drag.
       u -= 0.5 * T.airDensity * T.cda * u * speed / T.mass * dt;
@@ -196,13 +210,16 @@ export function createPhysics(changes = {}) {
       state.pedalling = false;
       vy -= G * dt;
       y += vy * dt;
-      if (y <= 0) { y = 0; vy = 0; }
+      if (y <= 0 && !hills) { y = 0; vy = 0; }
     }
     hopQueued = false;
     state.airborne = y > 0;
 
-    leanStep(dt);
+    const before = hills ? hills(x, z) : 0;
+    if (hills && !flying && !model) { gravity(hills); u += pull.along * dt; v += pull.across * dt * 1.25; }
+    leanStep(dt); model?.body(dt, state.airborne);
     move(dt, world, cmd);
+    if (hills) follow(dt, before, hills(x, z));
 
     const travelled = u * dt;
     state.distance += Math.hypot(u, v) * dt;
@@ -211,11 +228,36 @@ export function createPhysics(changes = {}) {
     state.slipAngle = speed > 0.5 ? Math.atan2(v, speed) : 0;
     const slide = Math.max(Math.abs(v) / 2.5,
       skidAmount * clamp(speed / 2, 0, 1) * 0.8);
-    state.slip = grounded ? clamp(slide, 0, 1) : 0;
+    if (!model || !grounded) state.slip = grounded ? clamp(slide, 0, 1) : 0;
     state.impact *= Math.exp(-dt * 6);
     if (state.impact < 0.01) state.impact = 0;
     wallTimer = Math.max(0, wallTimer - dt);
     hitCooldown = Math.max(0, hitCooldown - dt);
+  }
+
+  // Gravity along a slope: it slows the climb, hurries the descent and pulls sideways on a traverse.
+  function gravity(h_) {
+    const sin = Math.sin(h), cos = Math.cos(h), d = 1.3;
+    const ahead = (h_(x + sin * d, z - cos * d) - h_(x - sin * d, z + cos * d)) / (2 * d), right = (h_(x + cos * d, z + sin * d) - h_(x - cos * d, z - sin * d)) / (2 * d), k = G / Math.sqrt(1 + ahead * ahead + right * right);
+    pull.along = -ahead * k; pull.across = -right * k;
+  }
+
+  function takeOff() { flying = true; state.air = 0; leapX = x; leapZ = z; }
+
+  // Keeps the wheels on the ground, or lets go of it over a crest. `y` is height above the ground.
+  function follow(dt, before, after) {
+    const ground = (after - before) / dt;
+    if (flying) {
+      y += before - after; state.air += dt;
+      if (y <= 0) {
+        const hit = Math.max(0, ground - vy); y = 0; vy = 0; rise = ground; flying = state.airborne = false; model?.land(hit);
+        state.landed = { time: state.air, length: Math.hypot(x - leapX, z - leapZ), hit }; state.air = 0;
+        u *= 1 - Math.min(0.35, Math.max(0, hit - 5) * 0.035); state.impact = Math.max(state.impact, hit * 0.45);
+      }
+      return;
+    }
+    rise = Math.max(ground, rise - G * dt);          // what a free fall from the last moment would give
+    if (rise - ground > 1.3 && Math.abs(u) > 4) { vy = rise; y = 0.02; takeOff(); }   // the springs reach only so far
   }
 
   function sampleSurface(dt, world) {
@@ -371,7 +413,7 @@ export function createPhysics(changes = {}) {
     const sin = Math.sin(h), cos = Math.cos(h);
     // The bike pivots about its rear wheel, so the midpoint swings sideways.
     // In a skid the rear moves instead and the pivot shifts forwards.
-    const swing = v + w * T.wheelbase / 2 * (1 - 1.4 * skidAmount);
+    const swing = model ? v : v + w * T.wheelbase / 2 * (1 - 1.4 * skidAmount);
     x += (u * sin + swing * cos) * dt;
     z += (-u * cos + swing * sin) * dt;
     if (world?.resolve) collide(dt, world, cmd, oldX, oldZ, oldH);
@@ -466,6 +508,7 @@ export function createPhysics(changes = {}) {
     lean += (0 - lean) * ease(6, dt); leanVel = 0;
     if (y > 0) { vy -= G * dt; y = Math.max(0, y + vy * dt); }
     else vy = 0;
+    flying = false;
     state.airborne = y > 0;
 
     // Slide back from the wall, slowing down.

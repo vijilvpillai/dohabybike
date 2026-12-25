@@ -3,7 +3,7 @@
 // into a 1 m signed-distance field (negative on the road), rounds the corners where roads meet at
 // an angle, and traces the zero contour. Kerbs, pavements, gutters, edge lines, verges, street
 // furniture and heightAt() all come from that one contour. No three dependency.
-import { Grid, cleanLine } from './city-util.js';
+import { Grid, cleanLine, isAirfield } from './city-util.js';
 
 export const KERB_H = 0.13;          // normal upstand
 const DROP_H = 0.012;                // dropped kerb
@@ -82,14 +82,14 @@ export function createField(city, surfaces, high) {
     walk(r.pts, 0.5, (x, z, dx, dz) => {
       const v = at(x, z);
       if (prev < FAR && v < FAR && (v < 0) !== (prev < 0)) {
-        drops.push({ x, z, r: Math.min(r.half + 0.5, 3.2) });
+        drops.push({ x, z, r: isAirfield(r) ? r.half + 0.5 : Math.min(r.half + 0.5, 3.2) }); // no kerbs across a taxiway
         if (v < 0) enter = [x, z, dx, dz];
         else if (enter) {
           const L = Math.hypot(x - enter[0], z - enter[1]), n = surfaces.nearest((x + enter[0]) / 2, (z + enter[1]) / 2);
           if (L > 3 && L < 34 && n) {
             const ux = (x - enter[0]) / L, uz = (z - enter[1]) / L;
             const steep = Math.abs(ux * n.dx + uz * n.dz) < 0.72; // really crossing, not running along
-            if (steep && n.road.rank >= 2 && !crossings.some((c) => Math.hypot(c.x - (x + enter[0]) / 2, c.z - (z + enter[1]) / 2) < 5)) {
+            if (steep && n.road.rank >= 2 && !isAirfield(r) && !crossings.some((c) => Math.hypot(c.x - (x + enter[0]) / 2, c.z - (z + enter[1]) / 2) < 5)) {
               crossings.push({ x: (x + enter[0]) / 2, z: (z + enter[1]) / 2, a: [enter[0], enter[1]], b: [x, z], ux, uz, rx: n.dx, rz: n.dz, len: L, half: Math.min(Math.max(r.half, 1.6), 2.2), rank: n.road.rank });
             }
           }

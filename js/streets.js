@@ -3,7 +3,7 @@
 const $ = s => document.querySelector(s);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const KIND = { motorway: 'Highway', trunk: 'Highway', primary: 'Main road', secondary: 'Main road', tertiary: 'Busy street', residential: 'Quiet street', living_street: 'Quiet street', pedestrian: 'Car-free', footway: 'Footpath', cycleway: 'Cycle path' };
+const KIND = { motorway: 'Highway', trunk: 'Highway', primary: 'Main road', secondary: 'Main road', tertiary: 'Busy street', residential: 'Quiet street', living_street: 'Quiet street', pedestrian: 'Car-free', footway: 'Footpath', cycleway: 'Cycle path', runway: 'Runway' };
 
 /** One entry per named street: where to start, its lines, its length and what stands beside it. */
 export function listStreets(city, arabic, free) {

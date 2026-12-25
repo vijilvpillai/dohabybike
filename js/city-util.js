@@ -143,6 +143,9 @@ const FOOT = new Set(['footway', 'path', 'cycleway', 'pedestrian', 'steps', 'bri
 const RANK = { motorway: 6, trunk: 6, primary: 5, secondary: 4, tertiary: 3 };
 
 /** Draw/ride facts for a road: rank >= 3 is major (lines, lamps), side is the sidewalk width. */
+/** Runways and taxiways: wide flat paths that streets, walkers and street furniture leave alone. */
+export const isAirfield = (road) => road.kind === 'runway' || road.kind === 'taxiway';
+
 export function roadClass(road) {
   const kind = String(road.kind || '').replace(/_link$/, '');
   const path = road.foot === true || FOOT.has(kind);

@@ -2,7 +2,7 @@
 // Nobody is ever knocked over; someone in the way simply moves aside.
 //   life-figures.js  the figures and their walk cycle
 import * as THREE from 'three';
-import { cleanLine, rng, roadClass } from './city-util.js';
+import { cleanLine, isAirfield, rng, roadClass } from './city-util.js';
 import { offsetLine, resample } from './life-graph.js';
 import { figureGeometries, figureMaterials } from './life-figures.js';
 import { commit, flatAt, instanced, softDisc } from './life-mesh.js';
@@ -28,7 +28,7 @@ function walkways(city, surfaceAt, resolve) {
     const k = roadClass(r), pts = cleanLine(r.pts); if (pts.length < 2 || !pts.some(within)) continue;
     const even = resample(pts, STEP);
     if (k.path) {
-      if (r.kind === 'track' || r.kind === 'cycleway') continue;
+      if (r.kind === 'track' || r.kind === 'cycleway' || isAirfield(r)) continue;
       cut(even, Math.max(0.25, k.half - 0.45), 1.6, null);
     } else if (k.rank >= 2) for (const side of [1, -1]) cut(offsetLine(even, side * (k.half + k.side * 0.74)), 0.22, k.rank >= 3 ? 0.8 : 1, null);
   }

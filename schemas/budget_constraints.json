@@ -1,0 +1,6 @@
+{
+  "max_total_triangles": 28000,
+  "max_draw_calls": 15,
+  "atlas_resolution": 1024,
+  "target_fps_mobile": 60
+}

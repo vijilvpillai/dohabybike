@@ -68,32 +68,63 @@ button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{
 #pedals button{touch-action:none;color:#fff;font-weight:600;font-size:15px;border:2px solid #fff9;border-radius:50%;padding:0}
 #go{width:92px;height:92px;background:var(--maroon)}#stop{width:68px;height:68px;background:#2b1a1da0}#pedals button.on{background:var(--white);color:var(--ink)}
 .touch #speed{left:calc(16px + var(--l));bottom:calc(120px + var(--b))}.touch #speed b{font-size:46px}.touch #speed span{display:none}.touch #speed div{width:96px}
-.touch #tools{top:calc(24px + var(--t) + clamp(112px,30vw,176px));bottom:auto;flex-direction:column}
+.touch #tools{top:calc(22px + var(--t) + clamp(112px,30vw,176px));bottom:auto;flex-direction:column;gap:10px}
+#tools .ico{display:none}.touch #tools .ico{display:block;margin:0 auto 2px;width:24px;height:24px}.touch :is(#work,#time,#mute){display:none}
+.touch #tools button{width:64px;height:58px;padding:0;border-radius:14px;font-size:12px;line-height:1.1;font-weight:500;background:#2b1a1dc4}.touch #tools button:active{background:var(--maroon)}
+:is(.boat,.wild) #work{display:none}
 @media(max-width:600px){#plate b{font-size:15px}#hint{gap:10px;padding:10px 12px;font-size:13px}#hint kbd{font-size:14px;padding:3px 7px}}
-@media(max-height:480px){.touch #tools{flex-direction:row;top:calc(12px + var(--t));right:calc(28px + var(--r) + clamp(112px,30vw,176px))}.touch #speed{left:calc(202px + var(--l));bottom:calc(40px + var(--b))}.touch #tools{flex-wrap:wrap;justify-content:end;max-width:calc(100vw - 460px)}}
+@media(max-height:480px){.touch #tools{flex-direction:row;top:calc(12px + var(--t));right:calc(28px + var(--r) + clamp(112px,30vw,176px))}.touch #speed{left:calc(202px + var(--l));bottom:calc(40px + var(--b))}}
 
-/* ---------- Menu ---------- */
-#sheet{position:fixed;inset:0;margin:auto;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;border:0;border-radius:12px;padding:22px;background:var(--white);color:var(--ink);-webkit-user-select:text;user-select:text}
-#sheet::backdrop{background:#2b1a1d99}
-#sheet h2{margin:0 0 4px;font-size:26px;line-height:1.1;font-weight:600}#sheet h3{margin:20px 0 6px;font-size:17px;font-weight:600}#sheet p{margin:0 0 10px}
-#sheet button,#sheet select{display:inline-flex;align-items:center;background:var(--maroon);color:#fff;padding:0 16px;min-height:44px;border-radius:6px;font-size:16px;cursor:pointer}
-#sheet select{background:#efe3d6;color:var(--ink);width:100%;margin-bottom:10px}#sheet .plain{background:#efe3d6;color:var(--ink)}
-#sheet .row{display:flex;flex-wrap:wrap;gap:8px}#sheet a{color:var(--maroon)}
-#keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 16px;margin:0;font-size:15px}#keys dt{font-weight:600}#keys dd{margin:0}
-#drop.over{outline:3px dashed var(--maroon);outline-offset:6px}
-#err{color:#a5102f;font-weight:500}
+/* The car's own screen takes the place of the speedometer. */
+#dash{display:none;left:calc(12px + var(--l));bottom:calc(12px + var(--b));width:236px;padding:10px 12px 12px;border-radius:14px;background:#15171aee;color:#f4f5f6;box-shadow:0 3px 14px #0006;line-height:1.1}
+.ev #dash{display:block}.ev #speed{display:none}
+#dash .top,#dash .now,#dash .row{display:flex;align-items:center}#dash .top{justify-content:space-between}
+#dash .prnd b{font-size:15px;font-weight:500;color:#7f868d;margin-inline-end:9px}#dash .prnd b.on{color:#fff;font-weight:600}
+#dash .batt{display:flex;align-items:center;gap:6px;font-size:13px}#dash .batt em{font-style:normal;font-variant-numeric:tabular-nums}
+#dash .batt>i{display:block;width:26px;height:12px;border:1.5px solid #9aa1a8;border-radius:3px;padding:1px}#dash .batt i i{display:block;height:100%;border-radius:1px;background:#43c463;transform-origin:0 0}
+#dash .now{gap:7px;align-items:baseline;margin:4px 0 7px}#dash strong{font-size:52px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums}#dash .now small{font-size:14px;color:#b4bac0}
+#dash .hold{margin-inline-start:auto;font-size:13px;font-weight:600;border:1.5px solid currentColor;border-radius:10px;padding:3px 9px;visibility:hidden}#dash .hold.on{visibility:visible}#dash .hold.esc{color:#ffc04d}
+#dash .flow{position:relative;height:5px;border-radius:3px;background:#3a3f45}#dash .flow::before{content:"";position:absolute;left:33%;top:-2px;width:2px;height:9px;background:#9aa1a8}
+#dash .flow i{position:absolute;left:33%;top:0;width:67%;height:100%;border-radius:3px;background:#fff;transform-origin:0 0;transform:scaleX(0)}#dash .flow i.back{left:0;width:33%;transform-origin:100% 0;background:#43c463}
+#dash .row{gap:8px;margin-top:11px}#dash button{flex:1;min-height:46px;padding:5px 9px;border-radius:9px;background:#2c3035;color:#fff;text-align:start}#dash button:hover{background:#3b4147}
+#dash button small{display:block;font-size:12px;color:#b4bac0;line-height:1.25}#dash button b{display:block;font-size:14px;font-weight:600;line-height:1.25}
+.touch #dash{width:176px;bottom:calc(120px + var(--b));padding:8px 10px 10px}.touch #dash strong{font-size:32px}.touch #dash .now{margin:1px 0 5px}.touch #dash .prnd b{margin-inline-end:6px;font-size:14px}.touch #dash .row{gap:6px;margin-top:8px}.touch #dash button{padding:3px 7px;min-height:44px}.touch #dash button small{font-size:11px}.touch #dash button b{font-size:13px}
+@media(max-width:1000px){.ev:not(.touch) #dash{bottom:calc(88px + var(--b))}.ev:not(.touch) #hint{bottom:calc(292px + var(--b))}}
+@media(max-height:480px){.touch #dash{left:calc(202px + var(--l));bottom:calc(12px + var(--b))}}
 
-/* ---------- Vehicle and outfit ---------- */
-#shed{position:fixed;inset:auto 0 calc(12px + var(--b));margin:auto;width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:12px;padding:18px;background:var(--white);color:var(--ink)}
-#shed::backdrop{background:transparent}
-#shed h2{margin:0 0 8px;font-size:17px;font-weight:600}#shed h2+div{margin-bottom:16px}
+/* ---------- Menu and vehicle sheets: a panel on computers, a sheet from the bottom on phones ---------- */
+#sheet,#shed{position:fixed;margin:auto;border:0;background:var(--white);color:var(--ink);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#sheet{inset:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 32px);border-radius:16px;padding:0 20px 20px}#sheet::backdrop{background:#2b1a1d99}
+#shed{inset:auto 0 calc(12px + var(--b));width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border-radius:16px;padding:0 16px 16px}#shed::backdrop{background:transparent}
+#sheet header,#shed header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:var(--white);padding:14px 0 10px}
+#sheet h2,#shed h2{margin:0;font-size:22px;line-height:1.15;font-weight:600}#sheet h3,#shed h3{margin:18px 0 8px;font-size:16px;font-weight:600}
+#sheet header button,#shed header button{flex:none;width:44px;height:44px;border-radius:50%;background:#efe3d6;color:var(--ink);font-size:26px;line-height:1;padding:0}
+#sheet p{margin:0 0 10px}#sheet a{color:var(--maroon)}
+#tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#tiles button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:78px;padding:8px 4px;border-radius:12px;background:#f3e8dc;color:var(--ink);font-size:14px;line-height:1.15;font-weight:500;text-align:center}
+#tiles button[aria-pressed=true]{background:var(--maroon);color:#fff}
+.ico{display:block;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#places button{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 12px;border-radius:12px;background:#f3e8dc;color:var(--ink);text-align:start;line-height:1.25}
+#places b{display:block;font-size:15px;font-weight:600}#places small{display:block;font-size:13px;color:#6d585c}#places span{flex:1}#places svg{flex:none;width:22px;height:22px;color:var(--sign)}
+#places button[aria-current=true]{background:var(--maroon);color:#fff}#places button[aria-current=true] :is(small,svg){color:#fff}#places button:disabled{opacity:.55}
+#err{color:#a5102f;font-weight:500}#err:empty{display:none}#sheet #err{margin-top:10px}
+#sheet details{border-top:1px solid #e6d6c5;margin-top:14px}#sheet details+details{margin-top:0}#sheet summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;font-weight:600;cursor:pointer;list-style:none}#sheet summary::-webkit-details-marker{display:none}
+#sheet summary::after{content:"+";font-size:24px;font-weight:400;color:var(--maroon)}#sheet details[open]>summary::after{content:"–"}#sheet details[open]{padding-bottom:14px}#sheet summary:focus-visible{outline-color:var(--sign)}
+#drop button,#drop select{background:var(--maroon);color:#fff;padding:0 16px;font-size:16px}#drop select{background:#efe3d6;color:var(--ink);width:100%;margin-bottom:10px}#drop .plain{background:#efe3d6;color:var(--ink)}
+#sheet .row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}#drop.over{outline:3px dashed var(--maroon);outline-offset:6px}
+#keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;margin:0;font-size:15px}#keys dt{font-weight:600}#keys dd{margin:0}
 #shed .pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#shed .pick button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:62px;padding:8px 4px;font-size:14px;line-height:1.2;background:#efe3d6;color:var(--ink)}
+#shed .pick button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:64px;padding:8px 4px;border-radius:12px;font-size:14px;line-height:1.2;background:#f3e8dc;color:var(--ink)}
 #shed .pick button[aria-pressed=true]{background:var(--maroon);color:#fff}
-#shed #vehicles{grid-template-columns:repeat(4,minmax(0,1fr))}
 #shed .pick svg{max-width:100%;width:46px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #shed .pick i{width:46px;height:18px;border-radius:4px;border:2px solid #fff;box-shadow:0 0 0 1px #0003}
-#shed #ride{width:100%;background:var(--maroon);color:#fff;font-size:16px}
+.inland #shed [data-boat]{opacity:.45}
+.touch #sheet{inset:auto 0 0;width:100%;max-width:640px;max-height:88dvh;border-radius:20px 20px 0 0;padding:0 16px calc(20px + var(--b))}
+.touch #shed{inset:auto 0 0;width:100%;max-width:640px;max-height:72dvh;border-radius:20px 20px 0 0;padding:0 16px calc(14px + var(--b))}
+.touch #outfits{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}.touch #outfits::-webkit-scrollbar{display:none}.touch #outfits button{flex:none;width:96px}
+@media(min-width:601px){#shed #vehicles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:380px){#tiles button{font-size:13px}#places b{font-size:14px}#places button{padding:8px 10px}}
 
 /* ---------- Street picker ---------- */
 #streets{position:fixed;inset:0;margin:auto;width:min(760px,calc(100vw - 20px));height:min(640px,calc(100dvh - 20px - var(--t) - var(--b)));border:0;border-radius:14px;padding:0;overflow:hidden;background:var(--white);color:var(--ink)}

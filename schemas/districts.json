@@ -1,0 +1,266 @@
+{
+  "note": "Each district is its own scene and its own GLB, built around its own origin. Offsets are only for placing districts relative to each other.",
+  "budget_per_district": {
+    "max_total_triangles": 28000,
+    "max_draw_calls": 15,
+    "atlas_resolution": 1024
+  },
+  "districts": [
+    {
+      "slug": "west-bay",
+      "name": "West Bay",
+      "bbox_swne": [
+        25.316,
+        51.524,
+        25.326,
+        51.534
+      ],
+      "origin": {
+        "name": "Burj Doha",
+        "lat": 25.3175,
+        "lon": 51.5283
+      },
+      "offset_from_burj_doha_en_m": [
+        0,
+        0
+      ],
+      "briefs": [
+        "01",
+        "08",
+        "10",
+        "11"
+      ],
+      "register": "schemas/west_bay_buildings.json"
+    },
+    {
+      "slug": "msheireb",
+      "name": "Msheireb Downtown and Souq Waqif",
+      "bbox_swne": [
+        25.284,
+        51.524,
+        25.291,
+        51.537
+      ],
+      "origin": {
+        "name": "M7",
+        "lat": 25.286921,
+        "lon": 51.527832
+      },
+      "offset_from_burj_doha_en_m": [
+        -47,
+        -3381
+      ],
+      "briefs": [
+        "12"
+      ],
+      "register": "schemas/districts/msheireb_buildings.json"
+    },
+    {
+      "slug": "pearl",
+      "name": "The Pearl",
+      "bbox_swne": [
+        25.361,
+        51.535,
+        25.379,
+        51.5635
+      ],
+      "origin": {
+        "name": "Porto Arabia Tower 30",
+        "lat": 25.364679,
+        "lon": 51.544022
+      },
+      "offset_from_burj_doha_en_m": [
+        1582,
+        5217
+      ],
+      "briefs": [
+        "13"
+      ],
+      "register": "schemas/districts/pearl_buildings.json"
+    },
+    {
+      "slug": "lusail",
+      "name": "Lusail",
+      "bbox_swne": [
+        25.385,
+        51.4885,
+        25.4225,
+        51.533
+      ],
+      "origin": {
+        "name": "Lusail Plaza (midpoint of the four towers)",
+        "lat": 25.417545,
+        "lon": 51.50612
+      },
+      "offset_from_burj_doha_en_m": [
+        -2232,
+        11062
+      ],
+      "briefs": [
+        "14"
+      ],
+      "register": "schemas/districts/lusail_buildings.json"
+    },
+    {
+      "slug": "airport",
+      "name": "Hamad International Airport",
+      "bbox_swne": [
+        25.249,
+        51.589,
+        25.2965,
+        51.6275
+      ],
+      "origin": {
+        "name": "Main Terminal Building",
+        "lat": 25.261305,
+        "lon": 51.613485
+      },
+      "offset_from_burj_doha_en_m": [
+        8572,
+        -6214
+      ],
+      "briefs": [
+        "15"
+      ],
+      "register": "schemas/districts/airport_buildings.json"
+    },
+    {
+      "slug": "aspire",
+      "name": "Aspire Zone and Aspire Park",
+      "bbox_swne": [
+        25.2535,
+        51.4315,
+        25.27,
+        51.453
+      ],
+      "origin": {
+        "name": "Aspire Tower (The Torch)",
+        "lat": 25.262524,
+        "lon": 51.444747
+      },
+      "offset_from_burj_doha_en_m": [
+        -8408,
+        -6079
+      ],
+      "briefs": [
+        "16"
+      ],
+      "register": "schemas/districts/aspire_buildings.json"
+    },
+    {
+      "slug": "katara",
+      "name": "Katara Cultural Village",
+      "bbox_swne": [
+        25.354,
+        51.52,
+        25.364,
+        51.531
+      ],
+      "origin": {
+        "name": "Katara Amphitheatre",
+        "lat": 25.360181,
+        "lon": 51.526437
+      },
+      "offset_from_burj_doha_en_m": [
+        -187,
+        4719
+      ],
+      "briefs": [
+        "17"
+      ],
+      "register": "schemas/districts/katara_buildings.json"
+    },
+    {
+      "slug": "qatar-airways",
+      "name": "Qatar Airways Towers (Airport Road)",
+      "bbox_swne": [
+        25.2635,
+        51.548,
+        25.2705,
+        51.558
+      ],
+      "origin": {
+        "name": "Qatar Airways Tower 3",
+        "lat": 25.26722,
+        "lon": 51.552681
+      },
+      "offset_from_burj_doha_en_m": [
+        2453,
+        -5560
+      ],
+      "briefs": [
+        "18"
+      ],
+      "register": "schemas/districts/qatar-airways_buildings.json"
+    },
+    {
+      "slug": "old-doha-port",
+      "name": "Old Doha Port and Mina District",
+      "bbox_swne": [
+        25.2955,
+        51.544,
+        25.307,
+        51.561
+      ],
+      "origin": {
+        "name": "Chabrat Al Mina (fish market)",
+        "lat": 25.302055,
+        "lon": 51.551724
+      },
+      "offset_from_burj_doha_en_m": [
+        2357,
+        -1708
+      ],
+      "briefs": [
+        "19"
+      ],
+      "register": "schemas/districts/old-doha-port_buildings.json"
+    },
+    {
+      "slug": "west-walk",
+      "name": "West Walk, Al Waab",
+      "bbox_swne": [
+        25.2485,
+        51.4665,
+        25.2545,
+        51.4735
+      ],
+      "origin": {
+        "name": "West Walk hotel",
+        "lat": 25.251144,
+        "lon": 51.469788
+      },
+      "offset_from_burj_doha_en_m": [
+        -5888,
+        -7337
+      ],
+      "briefs": [
+        "20"
+      ],
+      "register": "schemas/districts/west-walk_buildings.json"
+    },
+    {
+      "slug": "gewan",
+      "name": "Gewan Island",
+      "bbox_swne": [
+        25.3765,
+        51.535,
+        25.386,
+        51.5425
+      ],
+      "origin": {
+        "name": "Crystal 3",
+        "lat": 25.377553,
+        "lon": 51.537299
+      },
+      "offset_from_burj_doha_en_m": [
+        906,
+        6640
+      ],
+      "briefs": [
+        "21"
+      ],
+      "register": "schemas/districts/gewan_buildings.json"
+    }
+  ]
+}

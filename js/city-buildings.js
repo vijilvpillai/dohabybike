@@ -6,15 +6,21 @@ import { PHOTO_GLSL } from './photo.js';
 import { Buf, cleanPolygon, hashId, inRing, rng, signedArea } from './city-util.js';
 import { isOverhead } from './city-query.js';
 import { rgb, toGeometry, triangulate } from './city-shared.js';
+import { addExtras, addLandmark } from './landmarks.js';
 
-const PLAIN = 0, GLASS = 1, PUNCHED = 2, BANDED = 3;
+const PLAIN = 0, GLASS = 1, PUNCHED = 2, BANDED = 3;   // 4, only in Blender models: a translucent canopy, lit in colour at night
 
 const STONE = [0xe3cfa8, 0xeadfc8, 0xd2b286, 0xf0e8d8, 0xcfa67c, 0xdcbb9c, 0xe8d3b0, 0xc9b190].map((h) => rgb(h));
 const WHITE = [0xf4eee2, 0xefe6d4].map((h) => rgb(h));
 const CURTAIN = [0x3f5a6b, 0x3c5f63, 0x5e5242, 0x44566a, 0x3a5a5c, 0x6a6052, 0x54707e, 0x46545c].map((h) => rgb(h));
+const MUD = [0xc9a67a, 0xd3b48a, 0xbf9a70, 0xd8bd96].map((h) => rgb(h));
+const RIVIERA = [0xe8d2ae, 0xe2c19a, 0xecdcc0, 0xd9b48c, 0xe6cdb8, 0xf0e4cd].map((h) => rgb(h));
+const PASTEL = [0xe9b9a0, 0xf0d79c, 0xb9d3c4, 0xb8cfe0, 0xe6c3c9, 0xf1e3c4, 0xd9a988].map((h) => rgb(h));
+const CLAY = rgb(0xb5694a);
+const TIMBER = rgb(0x5a3d26);
 const ROOF = [0xcfc3ae, 0xbdb3a2, 0xd9d0c0, 0xb9a68a].map((h) => rgb(h));
 
-// Real silhouettes for West Bay landmarks whose OSM footprint alone would extrude to a plain prism.
+// Stand-ins, used when the Blender models (landmarks.js) are not loaded, for West Bay landmarks whose OSM footprint alone would extrude to a plain prism.
 // at(t) gives the outline's scale and twist at height fraction t.
 const LANDMARKS = [
   { name: /^Tornado Tower$/, slices: 22, seed: 0.9, at: (t) => [Math.sqrt(0.55 + (t - 0.58) ** 2 * 1.34), 0] },   // hourglass with a diagonal grid
@@ -33,9 +39,10 @@ export function buildBuildings(city, uniforms, tile, high) {
     const poly = cleanPolygon(b);
     if (!poly || !(b.height > 0)) continue;
     const buf = tile(tiles, poly.ring[0][0], poly.ring[0][1], () => new Buf(LAYOUT));
-    addBuilding(buf, b, poly, high);
+    if (!addLandmark(buf, b.id, city)) addBuilding(buf, b, poly, high);
     count++;
   }
+  addExtras(city, (x, z) => tile(tiles, x, z, () => new Buf(LAYOUT)));
   const material = facadeMaterial(uniforms);
   const meshes = [...tiles.values()].map((buf) => {
     const m = new THREE.Mesh(toGeometry(buf), material);
@@ -59,6 +66,18 @@ function design(b, area, rand) {
   if (h < 2.6 || area < 14 || /^(wall|shed|hut|garage|garages|roof|service|kiosk|tent|construction)$/.test(kind)) style = PLAIN;
   const base = /mosque|religious/.test(kind) ? pick(WHITE) : style === GLASS ? pick(CURTAIN) : pick(STONE);
   const tone = 0.9 + rand() * 0.18;
+  if (b.look === 'mud' && style !== PLAIN) { // the old souq: mud plaster, small windows, timber roof beams, no glazed lobby
+    const mud = pick(MUD).map((c) => c * tone);
+    return { style: PUNCHED, color: mud, trim: mud.map((c) => c * 1.06), roof: MUD[0], bay: 3.1 + rand() * 0.9, storey: 3.4, beams: true };
+  }
+  if ((b.look === 'riviera' || b.look === 'venice') && style !== PLAIN) { // The Pearl: Mediterranean colours and clay roofs
+    const paint = pick(b.look === 'venice' ? PASTEL : RIVIERA).map((c) => c * tone);
+    return { style: b.look === 'venice' || roll < 0.7 ? PUNCHED : BANDED, color: paint, trim: rgb(0xf3ead8), roof: h < 24 && area < 900 ? CLAY : pick(ROOF), bay: 3 + rand() * 0.8, storey: 3.5, crown: h >= 60 };
+  }
+  if (b.look === 'pale' && style !== PLAIN) { // Msheireb: pale stone blocks with deep openings
+    const stone = pick(WHITE).map((c) => c * tone);
+    return { style: roll < 0.65 ? PUNCHED : BANDED, color: stone, trim: stone, roof: pick(ROOF), bay: 3 + rand() * 0.7, storey: 3.7 };
+  }
   return {
     style,
     color: base.map((c) => c * tone),
@@ -80,9 +99,11 @@ function addBuilding(buf, b, { ring, holes }, high) {
   }
   const shape = shapeOf(b);
   if (shape && !holes.length) { addShaped(buf, ring, base, top, look, shape); return; }
+  if (look.crown && !holes.length && addCrowned(buf, ring, base, top, look, seed)) return;
   const rings = [ring, ...holes];
   const storeys = Math.max(1, Math.round((top - base) / look.storey));
   for (const r of rings) addWalls(buf, r, base, top, look, seed, storeys);
+  if (look.beams && high && top - base > 3) addBeams(buf, ring, top - 1.35);
 
   // Parapet: a coping strip, an inner face, and the roof deck sunk below it.
   const inset = high && area > 30 && top - base > 2.4 ? rings.map((r) => insetRing(r, 0.28)) : null;
@@ -137,7 +158,7 @@ function addShaped(buf, ring, y0, y1, look, shape) {
  * Walls of one ring. Consecutive edges that turn gently form one "run": windows are spaced
  * evenly along the whole run and normals are smoothed, so curved towers read as curved.
  */
-function addWalls(buf, r, y0, y1, look, seed, storeys) {
+function addWalls(buf, r, y0, y1, look, seed, storeys, upper = false) {
   const n = r.length, dir = [], len = [];
   for (let i = 0; i < n; i++) {
     const a = r[i], b = r[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -157,7 +178,7 @@ function addWalls(buf, r, y0, y1, look, seed, storeys) {
     let m = 1, L = len[(start + i) % n];
     while (i + m < n && !corner(start + i + m)) { L += len[(start + i + m) % n]; m++; }
     const bays = Math.max(1, Math.round(L / look.bay));
-    const fac = [L < 1.3 ? PLAIN : look.style, seed, storeys];
+    const fac = [L < 1.3 ? PLAIN : look.style, seed, look.beams || upper ? 1 : storeys];   // the shader glazes the ground floor of anything taller than 1
     const color = fac[0] === PLAIN && look.style === GLASS ? look.trim : look.color;
     let s = 0, prev = -1;
     for (let k = 0; k <= m; k++) {
@@ -232,6 +253,40 @@ function addBox(buf, x, z, y0, y1, w, d, c, s, color) {
   const o = buf.count;
   for (const p of P) buf.v([p[0], y1, p[1]], UP, color, NO_UV, plain);
   buf.tri(o, o + 2, o + 1); buf.tri(o, o + 3, o + 2);
+}
+
+/** A Riviera tower: the top floors step back twice under a hipped clay roof. False if the outline is too tight for it. */
+function addCrowned(buf, ring, y0, y1, look, seed) {
+  const one = insetRing(ring, 2.2), two = one && insetRing(one, 2.4), hip = two && insetRing(two, 3.2); if (!hip) return false;
+  const H = y1 - y0, a = y0 + H * 0.84, b = y0 + H * 0.93, c = y1 - 4, faces = triangulate(ring, []);
+  for (const [r, lo, hi] of [[ring, y0, a], [one, a, b], [two, b, c]]) {
+    addWalls(buf, r, lo, hi, look, seed, Math.max(1, Math.round((hi - lo) / look.storey)), lo > y0);
+    addCap(buf, [r], faces, hi, UP, look.trim);
+  }
+  hip.forEach((p, i) => { // the slopes
+    const j = (i + 1) % hip.length, q = two[i], r = two[j], s = hip[j], l = Math.hypot(r[0] - q[0], r[1] - q[1]), N = [(r[1] - q[1]) / l * 0.78, 0.62, -(r[0] - q[0]) / l * 0.78], plain = [PLAIN, 0, 1];
+    const o = buf.v([q[0], c, q[1]], N, CLAY, NO_UV, plain); buf.v([p[0], y1, p[1]], N, CLAY, NO_UV, plain); buf.v([r[0], c, r[1]], N, CLAY, NO_UV, plain); buf.v([s[0], y1, s[1]], N, CLAY, NO_UV, plain);
+    buf.tri(o, o + 1, o + 2); buf.tri(o + 2, o + 1, o + 3);
+  });
+  addCap(buf, [hip], faces, y1, UP, CLAY);
+  return true;
+}
+
+/** Ends of the roof beams, sticking out of a mud wall just below the parapet. */
+function addBeams(buf, ring, y) {
+  const plain = [PLAIN, 0, 1], w = 0.09, out = 0.55;
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.floor(l / 1.9); if (n < 2) return;
+    const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l, nx = uz, nz = -ux;
+    for (let k = 0; k < n; k++) {
+      const s = (k + 0.5) * l / n, p = (f, h, d) => [a[0] + ux * (s + f) + nx * d, y + h, a[1] + uz * (s + f) + nz * d];
+      const side = (P, N) => { const o = buf.count; for (const v of P) buf.v(v, N, TIMBER, NO_UV, plain); buf.tri(o, o + 1, o + 2); buf.tri(o, o + 2, o + 3); };
+      side([p(-w, -w, out), p(-w, w, out), p(w, w, out), p(w, -w, out)], [nx, 0, nz]);
+      side([p(-w, -w, 0), p(-w, w, 0), p(-w, w, out), p(-w, -w, out)], [-ux, 0, -uz]);
+      side([p(w, -w, out), p(w, w, out), p(w, w, 0), p(w, -w, 0)], [ux, 0, uz]);
+      side([p(-w, -w, 0), p(-w, -w, out), p(w, -w, out), p(w, -w, 0)], DOWN);
+    }
+  });
 }
 
 /** Water tanks, AC units and stair heads, aligned with the longest wall and clear of the edge. */
@@ -345,7 +400,11 @@ function facadeMaterial(uniforms) {
         photo(rawWall, onWall / 2.4, grime.g, pc, ps, pr);
         wall *= mix(1.0, pow(dot(pc, vec3(0.333)) / (rawWall > 7.5 ? 0.5 : 0.333), 1.4), uPh * (style < 1.5 && style > 0.5 ? 0.3 : 1.0));
         wallSlope = ps * uPh * (1.0 - smoothstep(12.0, 60.0, distance(vPosW, cameraPosition)));
-        if (style > 0.5) {
+        if (style > 3.5) {
+          vec3 hue = 0.5 + 0.5 * cos(6.283 * (seed * 5.0 + vec3(0.0, 0.33, 0.67)));
+          wall = diffuseColor.rgb;
+          roomLight = mix(wall * 0.55, hue * 0.6, uNight);
+        } else if (style > 0.5) {
           vec2 room = cell + floor(seed * 911.0);
           float r1 = hash2(room), r2 = hash2(room + 57.0);
           vec3 pane = vec3(0.055, 0.075, 0.09);
